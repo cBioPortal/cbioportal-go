@@ -435,6 +435,11 @@ cost is saved only when a whole node is freed.
 | api.cbioportal.org to go | done | 155 (1 × r7g.xlarge) |
 | www.cbioportal.org to go | ready | 155 (1 × r7g.xlarge: the Java pods left fit on one node) |
 | Smaller nodes for go (2 × t4g.medium for 2 × t4g.xlarge) | after www | 145 |
+| GENIE private to go | prepared; needs a Keycloak client | 80 (1 × r7g.large) |
+| GENIE public to go | needs per-user study access | 155 (the other 2 × r7g.large) |
+| containerized and the test portals to go | not started | 155 (the last r7g.xlarge) |
+| MSK's account (MSK, beta, private, SCLC, triage, staging) to go | needs SAML login | 330 (keeps two small nodes for go) |
+| Redis response caches | after GENIE | 215 |
 
 ## Import
 
