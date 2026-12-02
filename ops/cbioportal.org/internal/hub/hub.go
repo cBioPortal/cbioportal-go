@@ -116,7 +116,7 @@ func SettingsFromEnv() (*Settings, error) {
 	if s.ValidateTimeout, err = job.EnvSeconds("VALIDATE_TIMEOUT", time.Hour); err != nil {
 		return nil, err
 	}
-	s.Compare = cli.EnvOr("VALIDATE_COMPARE", "true") == "true"
+	s.Compare = cli.EnvOr("VALIDATE_COMPARE", "false") == "true"
 	s.PythonValidator = cli.EnvOr("PYTHON_VALIDATOR", DefaultPythonValidator)
 	if s.CompareTimeout, err = job.EnvSeconds("VALIDATE_COMPARE_TIMEOUT", 15*time.Minute); err != nil {
 		return nil, err
