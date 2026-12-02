@@ -407,13 +407,13 @@ or go served a different frontend build.
 
 ## Cost estimate
 
-Prices are AWS on-demand list prices in us-east-1, per month.
+Prices are AWS on-demand list prices in us-east-1.
 
 **Java.** These are the Java backends and the servers ("nodes") they ran
 on, on 2026-10-06. For portals with blue and green copies, only the copy
 serving traffic is counted.
 
-| Account | Portals (pods) | Nodes | ≈ $ |
+| Account | Portals (pods) | Nodes | ≈ $ per month |
 |---|---|---|---|
 | Public portals | www (2), api (2), GENIE public (3) and private (3), containerized, master, public beta (1 each) | 3 × r7g.xlarge, 3 × r7g.large, 2 × t4g.xlarge | 900 |
 | MSK | MSK (2), MSK beta, private, SCLC, triage, staging (1 each) | 3 × r7g.large, 3 × t4g.large | 380 |
@@ -430,7 +430,7 @@ request there.
 **Realized so far.** Nodes come in whole units, so a portal's share of the
 cost is saved only when a whole node is freed.
 
-| Step | Status | ≈ $ saved |
+| Step | Status | ≈ $ saved per month |
 |---|---|---|
 | api.cbioportal.org to go | done | 155 (1 × r7g.xlarge) |
 | www.cbioportal.org to go | ready | 155 (1 × r7g.xlarge: the Java pods left fit on one node) |
