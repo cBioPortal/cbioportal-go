@@ -3,10 +3,8 @@
 `cbioportal-import validate` checks a study's files before they are
 imported. It does the same checks as cbioportal-core's `validateData.py`,
 the validator that comes with the Java importer, and prints the same
-messages. It is much faster: on a study with a 1.15 GB methylation file it
-takes about 7 seconds. `validateData.py` needs well over an hour for that
-study, because its check for repeated generic assay ids gets slower with
-every row.
+messages. It is much faster: on a study with a 1.15 GB methylation file
+(`brca_aurora_2023`) it takes 8 seconds, and `validateData.py` 4 minutes.
 
 It checks every file type `validateData.py` checks, and can write the
 same HTML report. The hub's pull request previews validate studies with it,
