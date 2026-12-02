@@ -433,25 +433,19 @@ The job:
 
 1. Checks out the studies the pull request changes.
 2. Imports them into the preview, as `cbioportal-import import-study` does.
-   As each study is imported, the job also starts checking it with the Go
-   validator, `cbioportal-import validate` ([validator.md](validator.md)).
-   It prints the same messages as cbioportal-core's `validateData.py`, the
-   version in the image. The check runs in the background, so it does not
-   slow the import down.
 3. When the import is done, it completes the "Hub preview import" check
    and the Deployment on the pull request. The Deployment links to the
    preview, which can be looked at from then on.
-4. It waits for the validator to finish, up to an hour per study (most
-   studies take seconds), and completes the "Hub preview validation"
-   check. Its summary says which validator was used.
-5. With `VALIDATE_COMPARE=true` (off by default), it also runs
-   `validateData.py` on each study, for up to 15 minutes, to compare the
-   two validators. This never changes the check. For each
-   study the job's log has a line `compare <study>: python agrees`, or
-   `python differs` followed by the lines only one of them printed, or
-   `python timed out`.
 
-**Validation.** The validator compares each study with the hub's reference
+The job does not validate the studies: datahub's own "Validate changed
+studies (Go validator)" check does that on every pull request.
+
+**Validation in the job (off).** With `VALIDATOR=go` the job also checks
+each study with the Go validator, `cbioportal-import validate`
+([validator.md](validator.md)), in the background as it is imported, waits
+for it (up to an hour per study) and completes a "Hub preview validation"
+check. With `VALIDATE_COMPARE=true` it also runs `validateData.py` on each
+study, for up to 15 minutes, and logs whether it agrees. The validator compares each study with the hub's reference
 data: cancer types, genes, gene sets and gene panels. The job reads these
 once from hub.cbioportal.org's API and saves them as files for the
 validator (its `-p` option). If the pull request adds or changes gene

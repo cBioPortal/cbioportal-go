@@ -92,7 +92,7 @@ reports of every study stay on the volume.
 | `WORKDIR` | `/tmp/hub-import` | scratch space for the checkout |
 | `LOG_URL` | `HUB_PR_BASE` | link to the job's logs |
 | `HUB_API` | `HUB_BASE` | the API the validator's reference data (cancer types, genes, gene panels) is read from |
-| `VALIDATOR` | `go` | `go` for the Go validator (`cbioportal-import validate`); the path of a `validateData.py` to use that instead; `off` imports without validating |
+| `VALIDATOR` | `off` | `off` imports without validating (datahub's own "Validate changed studies" check validates every pull request); `go` for the Go validator (`cbioportal-import validate`); the path of a `validateData.py` to use that instead |
 | `IMPORTER` | `cbioportal-import` | the importer, whose `validate` command is the Go validator |
 | `VALIDATE_TIMEOUT` | 3600 | seconds one study's validation may take |
 | `VALIDATE_COMPARE` | `false` | `true`: with the Go validator, also run `validateData.py` on each study and log whether it agrees; it never changes the result |
@@ -100,8 +100,8 @@ reports of every study stay on the volume.
 | `VALIDATE_COMPARE_TIMEOUT` | 900 | seconds the comparison run of one study may take |
 | `PYTHON` | `python3` | `validateData.py`'s Python |
 
-Each study is validated in the background, starting when it is imported.
-When the import is done, the job releases the import lock and completes the
+With `VALIDATOR` set, each study is validated in the background, starting
+when it is imported. When the import is done, the job releases the import lock and completes the
 "Hub preview import" check, which passes when every study was imported.
 Studies are imported whatever the validator finds. The job then waits for
 the validations and completes the "Hub preview validation" check, which

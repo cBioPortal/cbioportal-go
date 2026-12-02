@@ -107,7 +107,7 @@ func SettingsFromEnv() (*Settings, error) {
 	}
 	s.LogURL = cli.EnvOr("LOG_URL", s.Base)
 	s.HubAPI = cli.EnvOr("HUB_API", cli.EnvOr("HUB_BASE", DefaultHubBase))
-	s.Validator = cli.EnvOr("VALIDATOR", GoValidatorSetting)
+	s.Validator = cli.EnvOr("VALIDATOR", "off")
 	if s.Validator == "off" {
 		s.Validator = ""
 	}
