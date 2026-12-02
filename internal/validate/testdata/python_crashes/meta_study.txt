@@ -1,0 +1,6 @@
+type_of_cancer: brca
+cancer_study_identifier: python_crashes
+name: Python crashes
+description: Values validateData.py stops on
+add_global_case_list: true
+reference_genome: hg19

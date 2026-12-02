@@ -1,7 +1,6 @@
 // Package validate checks a study directory before import, as
 // cbioportal-core's validateData.py does, and prints the same messages in
-// the same format with the same exit status. It covers part of what
-// validateData.py checks; see docs/validator.md.
+// the same format with the same exit status; see docs/validator.md.
 package validate
 
 import (
@@ -92,20 +91,6 @@ func (r *relations) addZscoreSource(id, file string) {
 		r.zscoreSources = append(r.zscoreSources, id)
 	}
 	r.zscoreSourceFile[id] = file
-}
-
-// Covered lists the meta file types whose data files this package checks.
-// Data files of other types are listed as not checked.
-var Covered = map[string]bool{
-	typeSampleAttributes: true, typePatientAttributes: true, typeTimeline: true,
-	typeCNADiscrete: true, typeCNALog2: true, typeCNAContinuous: true,
-	typeExpression: true, typeMethylation: true,
-	typeGenericAssayContinuous: true, typeGenericAssayBinary: true, typeGenericAssayCategory: true,
-	typeMutation: true, typeMutationUncalled: true, typeGenePanelMatrix: true, typeMutSig: true,
-	typeSeg: true, typeStructuralVariant: true, typeCNADiscreteLong: true,
-	typeProtein: true, typeCancerType: true,
-	typeResourcesDefinition: true, typeSampleResources: true, typePatientResources: true, typeStudyResources: true,
-	typeGisticGenes: true, typeGSVAScores: true, typeGSVAPvalues: true,
 }
 
 // Study validates a study directory and writes the messages to w. It
@@ -331,8 +316,8 @@ func (v *validator) newCheck(m *meta) checker {
 	return &notChecked{newBase(v, m)}
 }
 
-// notChecked stands in for the data file checks this package does not
-// have yet.
+// notChecked stands in for a data file type this package has no check
+// for, such as one a newer cbioportal-core adds.
 type notChecked struct{ *base }
 
 // validate checks one data file.

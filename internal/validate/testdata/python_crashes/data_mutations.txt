@@ -1,0 +1,2 @@
+Hugo_Symbol	Entrez_Gene_Id	Start_Position	End_Position	Variant_Classification	Tumor_Sample_Barcode	HGVSp_Short	SWISSPROT
+TP53	7157	abc	100	Missense_Mutation	S1	p.R273H	P53_HUMAN

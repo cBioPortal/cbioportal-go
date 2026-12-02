@@ -28,9 +28,8 @@ does and prints the same messages: one line per problem, as
 "LEVEL: file: line N: message; value encountered: 'x'". It ` + validate.Matches() + `
 (the first line of its output says so too).
 
-It checks the meta files, the case lists, the clinical and timeline files
-and the matrix files (CNA, expression, methylation and generic assay). It
-lists the other data files as not checked yet.
+It checks every file type validateData.py checks. --html-table also writes
+validateData.py's HTML report.
 
 The exit status is validateData.py's: 0 valid, 1 errors, 2 not validated,
 3 warnings only.`,

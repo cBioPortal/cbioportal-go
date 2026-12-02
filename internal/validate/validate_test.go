@@ -32,6 +32,11 @@ func TestStudiesMatchValidateData(t *testing.T) {
 		{"clinical_header_count", 1},
 		{"clinical_varying_columns", 1},
 		{"broken_files", 1},
+		// validateData.py stops with a traceback on this study (a
+		// Start_Position that is not a number), so its expected output is
+		// the Go validator's own: see "Known differences" in
+		// docs/validator.md.
+		{"python_crashes", 1},
 	} {
 		t.Run(tt.study, func(t *testing.T) {
 			want, err := os.ReadFile(filepath.Join("testdata", tt.study+".expected"))
