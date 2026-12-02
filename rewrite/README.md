@@ -19,6 +19,7 @@ The `java-v7-to-go` tools:
 | `mirror` | Copies production's database into go's own database within an hour of each production import, so go.cbioportal.org serves the same data as www. | [Deployment](../docs/deployment.md#mirroring-production) |
 | `parity` | Sends the same API requests to go and to Java and reports any answer that differs. `parity nightly` is the daily job. | [Parity with Java](../docs/rewrite/parity.md) |
 | `paritydiff` | The comparison engine `parity` uses: it sends requests to two servers and compares the JSON. | [Parity with Java](../docs/rewrite/parity.md#api-parity-with-wwwcbioportalorg) |
+| `validatorparity` | Runs cbioportal-core's study validator (`validateData.py`) and go's (`cbioportal-import validate`) on the same studies and lists the messages only one of them prints. | [Study validator](../docs/validator.md#how-parity-is-checked) |
 | `loggedgen` | Picks a sample of real production requests to compare, and notes the differences that are already known and explained. | [Logged production requests](../docs/rewrite/parity.md#logged-production-requests) |
 
 To see the commands and their options:

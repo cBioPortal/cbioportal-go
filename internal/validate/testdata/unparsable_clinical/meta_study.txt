@@ -1,0 +1,6 @@
+type_of_cancer: brca
+cancer_study_identifier: unparsable_clinical
+name: Test study
+description: A test study
+add_global_case_list: true
+reference_genome: hg19

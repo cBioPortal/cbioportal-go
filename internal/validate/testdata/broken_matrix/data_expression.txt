@@ -1,0 +1,20 @@
+Hugo_Symbol	Entrez_Gene_Id	S1	S2	S3
+TP53	7157	1.5	abc	NA
+BRCA1	672	1_0	0x10	inf
+UNKNOWNGENE		1	2	3
+BRCA2	999999	1	2	3
+NOTREAL	7157	1	2	3
+EGFR		1	2	3
+P53		1	2	3
+DUP1		1	2	3
+1A2B		1	2	3
+X	-5	1	2	3
+Y	abc	1	2	3
+		1	2	3
+
+#commented	5728	1	2	3
+PTEN	5728	1.0
+Hugo_Symbol	Entrez_Gene_Id	S1	S2	S3
+MYC	4609	 2.5 	1e5	1e
+AKT1	207	.	+.5	1__0
+PHOSPHO1	-1	nan	--1	Infinity

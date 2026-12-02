@@ -1,0 +1,5 @@
+mytype	My type	HotPink	brca
+brca	Breast	Teal	tissue
+other	Other	notacolor	nosuchparent
+mytype	Again	Red	tissue
+short	Short

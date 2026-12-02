@@ -1,0 +1,4 @@
+Hugo_Symbol	S1	S2	S3
+TP53|x	0	1	2
+BRCA1	3	-1.5	1.0
+BRCA2	NA		amp

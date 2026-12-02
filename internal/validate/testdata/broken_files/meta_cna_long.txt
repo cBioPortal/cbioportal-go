@@ -1,0 +1,9 @@
+cancer_study_identifier: broken_files
+genetic_alteration_type: COPY_NUMBER_ALTERATION
+datatype: DISCRETE_LONG
+stable_id: cna_long
+show_profile_in_analysis_tab: true
+profile_name: CNA long
+profile_description: CNA long
+data_filename: data_cna_long.txt
+namespaces: custom

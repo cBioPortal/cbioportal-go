@@ -15,6 +15,7 @@ import (
 
 	"github.com/cbioportal/cbioportal-go/internal/cli"
 	ch "github.com/cbioportal/cbioportal-go/internal/clickhouse"
+	"github.com/cbioportal/cbioportal-go/internal/validate"
 )
 
 const name = "cbioportal-import"
@@ -65,7 +66,9 @@ the arguments.
 		newImportStudyCmd(),
 		newFetchDatahubCmd(),
 		newTransformCmd(),
+		newValidateCmd(),
 	)
 	cli.AddVersion(root, name)
+	root.Version += "\nvalidate " + validate.Matches()
 	return root
 }

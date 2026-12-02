@@ -1,0 +1,6 @@
+SAMPLE_ID	PATIENT_ID	RESOURCE_ID	URL
+S1	P1	PATH	https://example.org/s1
+S1	P1	PATH	https://example.org/s1
+S2	P1	PATIENT_NOTES	ftp:/nohost
+	P#2	BOTH	www.example.org
+S3	P2	NOPE	http://[bad

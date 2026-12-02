@@ -1,0 +1,4 @@
+RESOURCE_ID	URL
+STUDY_SITE	https://e.org/study
+STUDY_SITE	https://e.org/study
+PATH	notaurl

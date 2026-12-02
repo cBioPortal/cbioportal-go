@@ -1,0 +1,9 @@
+#Patient Identifier	Sample Identifier	Cancer Type	Sample Type
+#Patient	Sample	Cancer type	Sample type
+#STRING	STRING	STRING	STRING
+#1	1	1	1
+PATIENT_ID	SAMPLE_ID	CANCER_TYPE	SAMPLE_TYPE
+P1	S1	Breast	Primary
+P1	S2	Breast	Primary
+P2	S3	Breast	Primary
+P3	S4	Breast	Primary

@@ -1,0 +1,56 @@
+INFO: meta_clinical_patient.txt: Validation of meta file complete
+
+INFO: meta_clinical_sample.txt: Validation of meta file complete
+
+INFO: meta_study.txt: Validation of meta file complete
+INFO: meta_study.txt: Setting reference genome to human (GRCh37, hg19)
+
+INFO: meta_timeline.txt: Validation of meta file complete
+
+INFO: meta_timeline_b.txt: Validation of meta file complete
+
+ERROR: data_clinical_sample.txt: line 5: column 3: Attribute name not in upper case.; value encountered: 'cancer_type'
+ERROR: data_clinical_sample.txt: line 5: column 4: Attribute must to be a patient-level attribute; value encountered: 'AGE'
+ERROR: data_clinical_sample.txt: line 5: column 5: %s is not allowed in data. MUTATION_COUNT and FRACTION_GENOME_ALTERED are calculated in cBioPortal; value encountered: 'MUTATION_COUNT'
+ERROR: data_clinical_sample.txt: line 3: column 6: datatype definition for attribute 'CANCER_TYPE_DETAILED' must be STRING; value encountered: 'NUMBER'
+ERROR: data_clinical_sample.txt: lines [6, 7]: column 9: Date found when no date was expected. Please check if values are accidentally converted to dates by Excel. If this data is correct, add "DATE" to column name; values encountered: ['Jan-99', '1-Jan']
+ERROR: data_clinical_sample.txt: line 7: column 2: Sample defined twice in clinical file; value encountered: 'S1 (already defined on line 6)'
+ERROR: data_clinical_sample.txt: line 8: column 7: Value of numeric attribute is not a real number; value encountered: 'abc'
+ERROR: data_clinical_sample.txt: line 8: column 8: Value of boolean attribute must be one of [TRUE, FALSE]; value encountered: 'yes'
+WARNING: data_clinical_sample.txt: line 9: column 2: TCGA sample defined twice in clinical file, this line will be ignored assuming truncated barcodes; value encountered: 'TCGA-01 (already defined on line 8)'
+ERROR: data_clinical_sample.txt: line 10: column 2: SAMPLE_ID too long (63 character maximum); value encountered: 'SSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSS'
+ERROR: data_clinical_sample.txt: line 11: column 2: PATIENT_ID and SAMPLE_ID can only contain letters, numbers, points, underscores and/or hyphens; value encountered: 'S/4'
+ERROR: data_clinical_sample.txt: line 12: column 2: Missing SAMPLE_ID; value encountered: ''
+INFO: data_clinical_sample.txt: Validation of file complete
+INFO: data_clinical_sample.txt: Read 12 lines. Lines with warning: 1. Lines with error: 8
+
+INFO: -: No directory named 'case_lists' found, so assuming no custom case lists.
+
+ERROR: data_clinical_patient.txt: line 5: column 7: Attribute must to be a sample-level attribute; value encountered: 'SAMPLE_TYPE'
+ERROR: data_clinical_patient.txt: line 5: column 8: Attribute name not in upper case.; value encountered: 'cancer_type'
+
+ERROR: -: Clinical attribute is defined both as sample-level and as patient-level; value encountered: 'cancer_type'
+
+WARNING: data_clinical_patient.txt: Columns DFS_MONTHS and/or DFS_STATUS not found. Disease free analysis feature will not be available for this study.
+ERROR: data_clinical_patient.txt: line 7: column 4: Value in DFS_STATUS column is not 0:DiseaseFree, 1:Recurred/Progressed, 1:Recurred, 1:Progressed; value encountered: 'bad'
+ERROR: data_clinical_patient.txt: lines [7, 8]: column 5: Value in PFS_STATUS column should be formated like "0:LIVING" (status:lable) ; values encountered: ['x', '2:y']
+WARNING: data_clinical_patient.txt: lines [7, 9]: OS_MONTHS is not specified for deceased patient. Patient will be excluded from survival curve and month of death will not be shown on patient view timeline.; values encountered: ['<none>', 'NA']
+ERROR: data_clinical_patient.txt: line 8: column 2: Value in OS_STATUS column is not LIVING, 0:LIVING, DECEASED or1:DECEASED; value encountered: 'dead'
+WARNING: data_clinical_patient.txt: lines [9, 11]: column 1: Clinical data defined for a patient with no samples; values encountered: ['P9', '']
+ERROR: data_clinical_patient.txt: line 10: column 1: Patient defined multiple times in file; value encountered: 'P1 (already defined on line 6)'
+ERROR: data_clinical_patient.txt: line 11: column 1: Missing PATIENT_ID; value encountered: ''
+WARNING: data_clinical_patient.txt: Missing clinical data for a patient associated with samples; value encountered: 'P4'
+INFO: data_clinical_patient.txt: Validation of file complete
+INFO: data_clinical_patient.txt: Read 11 lines. Lines with warning: 3. Lines with error: 5
+
+ERROR: data_timeline.txt: line 1: column 2: Invalid header: expected 'START_DATE' in this column; value encountered: 'STOP_DATE'
+ERROR: data_timeline.txt: line 1: column 3: Invalid header: expected 'STOP_DATE' in this column; value encountered: 'START_DATE'
+ERROR: data_timeline.txt: Invalid column header, file cannot be parsed
+
+ERROR: data_timeline_b.txt: line 2: column 2: Invalid START_DATE; value encountered: '1.5'
+ERROR: data_timeline_b.txt: lines [2, 3]: column 5: Invalid STYLE_COLOR; values encountered: ['red', '#12345']
+ERROR: data_timeline_b.txt: line 2: column 6: Invalid STYLE_SHAPE; value encountered: 'hexagon'
+INFO: data_timeline_b.txt: Validation of file complete
+INFO: data_timeline_b.txt: Read 3 lines. Lines with warning: 0. Lines with error: 2
+
+INFO: -: Validation complete

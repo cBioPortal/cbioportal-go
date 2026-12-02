@@ -1,0 +1,25 @@
+INFO: meta_clinical_sample.txt: Validation of meta file complete
+
+INFO: meta_cna_hg19_seg.txt: Validation of meta file complete
+
+INFO: meta_mutations.txt: Validation of meta file complete
+
+INFO: meta_study.txt: Validation of meta file complete
+INFO: meta_study.txt: Setting reference genome to human (GRCh37, hg19)
+
+INFO: data_clinical_sample.txt: Validation of file complete
+INFO: data_clinical_sample.txt: Read 7 lines. Lines with warning: 0. Lines with error: 0
+
+INFO: case_lists/cases_sequenced.txt: Validation of meta file complete
+
+INFO: -: Validation of case list folder complete
+
+ERROR: data_mutations.txt: line 2: column 2: The start position of this variant is not an integer; value encountered: 'abc'
+INFO: data_mutations.txt: Validation of file complete
+INFO: data_mutations.txt: Read 2 lines. Lines with warning: 0. Lines with error: 1
+
+ERROR: data_cna_hg19.seg: line 3: column 2: Unknown chromosome, must be one of (1|2|3|4|5|6|7|X|8|9|10|11|12|13|14|15|16|17|18|20|Y|19|22|21|23|24); value encountered: 'chrQ'
+INFO: data_cna_hg19.seg: Validation of file complete
+INFO: data_cna_hg19.seg: Read 3 lines. Lines with warning: 0. Lines with error: 1
+
+INFO: -: Validation complete

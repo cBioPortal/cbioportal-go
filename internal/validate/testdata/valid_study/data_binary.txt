@@ -1,0 +1,2 @@
+ENTITY_STABLE_ID	NAME	DESCRIPTION	S1	S2	S3	S4
+sig_1	Sig 1	A signature	yes	no	true	false

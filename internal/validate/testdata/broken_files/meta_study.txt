@@ -1,0 +1,6 @@
+type_of_cancer: mytype
+cancer_study_identifier: broken_files
+name: Broken files
+description: Every file type, broken
+add_global_case_list: true
+reference_genome: hg19

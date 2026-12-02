@@ -1,0 +1,3 @@
+Hugo_Symbol	Entrez_Gene_Id	S1	S2	S3	S4
+TP53	7157	1.5	-2	NA	0.1
+BRCA1	672	0	.5	nan	inf

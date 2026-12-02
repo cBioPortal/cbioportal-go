@@ -1,0 +1,2 @@
+Hugo_Symbol	S1	S2
+TP53	1	2

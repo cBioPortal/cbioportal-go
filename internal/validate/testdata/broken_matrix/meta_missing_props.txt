@@ -1,0 +1,10 @@
+cancer_study_identifier: broken_matrix
+genetic_alteration_type: GENERIC_ASSAY
+generic_assay_type: TREATMENT_RESPONSE
+datatype: LIMIT-VALUE
+stable_id: missing_props
+profile_name: missing_props
+profile_description: missing_props
+data_filename: data_missing_props.txt
+show_profile_in_analysis_tab: true
+generic_entity_meta_properties: NAME,DESCRIPTION

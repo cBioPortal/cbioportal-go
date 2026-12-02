@@ -1,0 +1,4 @@
+cancer_study_identifier: broken_files
+genetic_alteration_type: GENERIC_ASSAY
+datatype: PATIENT_RESOURCE
+data_filename: data_resource_patient.txt

@@ -1,0 +1,9 @@
+cancer_study_identifier: broken_meta
+genetic_alteration_type: MRNA_EXPRESSION
+datatype: Z-SCORE
+stable_id: mrna_median_Zscores
+show_profile_in_analysis_tab: false
+profile_name: zscores_self
+profile_description: zscores_self
+data_filename: data_expression.txt
+source_stable_id: mrna_median_Zscores

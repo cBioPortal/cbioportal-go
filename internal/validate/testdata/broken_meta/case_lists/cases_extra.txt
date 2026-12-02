@@ -1,0 +1,6 @@
+cancer_study_identifier: broken_meta
+stable_id: broken_meta_extra
+case_list_name: x
+case_list_description: x
+case_list_ids: S1
+extra_field: x

@@ -1,0 +1,158 @@
+INFO: meta_arm_cna.txt: Validation of meta file complete
+
+INFO: meta_bad_utf8.txt: Validation of meta file complete
+
+INFO: meta_binary.txt: Validation of meta file complete
+
+INFO: meta_clinical_patient.txt: Validation of meta file complete
+
+INFO: meta_clinical_sample.txt: Validation of meta file complete
+
+INFO: meta_cna.txt: Validation of meta file complete
+
+INFO: meta_comments_only.txt: Validation of meta file complete
+
+INFO: meta_empty.txt: Validation of meta file complete
+
+INFO: meta_expression.txt: Validation of meta file complete
+
+INFO: meta_gene_columns_late.txt: Validation of meta file complete
+
+INFO: meta_log2_cna.txt: Validation of meta file complete
+
+INFO: meta_methylation.txt: Validation of meta file complete
+
+INFO: meta_missing_file.txt: Validation of meta file complete
+
+INFO: meta_missing_props.txt: Validation of meta file complete
+
+INFO: meta_mixed_newlines.txt: Validation of meta file complete
+
+INFO: meta_no_newline.txt: Validation of meta file complete
+
+INFO: meta_patient_level.txt: Validation of meta file complete
+
+INFO: meta_quoted.txt: Validation of meta file complete
+
+INFO: meta_ragged.txt: Validation of meta file complete
+
+INFO: meta_single_quoted.txt: Validation of meta file complete
+
+INFO: meta_spaces.txt: Validation of meta file complete
+
+INFO: meta_study.txt: Validation of meta file complete
+INFO: meta_study.txt: Setting reference genome to human (GRCh37, hg19)
+
+INFO: meta_treatment_ic50.txt: Validation of meta file complete
+
+INFO: data_clinical_sample.txt: Validation of file complete
+INFO: data_clinical_sample.txt: Read 8 lines. Lines with warning: 0. Lines with error: 0
+
+INFO: case_lists/cases_cna.txt: Validation of meta file complete
+
+INFO: -: Validation of case list folder complete
+
+WARNING: data_cna.txt: line 1: The recommended column Entrez_Gene_Id was not found. Using Hugo_Symbol for all gene parsing.
+ERROR: data_cna.txt: lines [3, 4]: columns [2, 4, 3]: Invalid CNA value: possible values are [-2, -1.5, -1, 0, 1, 2, NA]; values encountered: ['3', '1.0', '', '(1 more)']
+INFO: data_cna.txt: Validation of file complete
+INFO: data_cna.txt: Read 4 lines. Lines with warning: 1. Lines with error: 2
+
+INFO: data_clinical_patient.txt: Validation of file complete
+INFO: data_clinical_patient.txt: Read 8 lines. Lines with warning: 0. Lines with error: 0
+
+ERROR: data_bad_utf8.txt: File contains invalid UTF-8 bytes. Please check values in file
+
+ERROR: data_comments_only.txt: line 2: No column header or data found in file
+
+ERROR: data_empty.txt: line 0: No column header or data found in file
+
+ERROR: data_expression.txt: lines [2, 3, 18, (1 more)]: columns [4, 5, 3]: Value is neither a real number nor NA; values encountered: ['abc', '0x10', '1e', '(2 more)']
+WARNING: data_expression.txt: lines [4, 10]: Gene symbol not known to the cBioPortal instance. This record will not be loaded.; values encountered: ['UNKNOWNGENE', '1A2B']
+WARNING: data_expression.txt: line 5: Entrez gene id not known to the cBioPortal instance. This record will not be loaded. Might be new or deprecated Entrez gene id.; value encountered: '999999'
+WARNING: data_expression.txt: line 6: Entrez gene id exists, but gene symbol specified is not known to the cBioPortal instance. The gene symbol will be ignored. Might be wrong mapping, new or deprecated gene symbol.; value encountered: 'NOTREAL'
+WARNING: data_expression.txt: lines [6, 8]: Duplicate line for a previously listed feature/gene, this line will be ignored.; value encountered: '7157 (already defined on line 2)'
+WARNING: data_expression.txt: line 7: Gene symbol maps to a single Entrez gene id, but is also associated to other genes as an alias. The system will assume the official gene symbol to be the intended one.; value encountered: 'EGFR'
+ERROR: data_expression.txt: line 9: Gene symbol maps to multiple Entrez gene ids (100/101), please specify which one you mean.; value encountered: 'DUP1'
+WARNING: data_expression.txt: line 10: Hugo Symbol is not in gene or alias table and starts with a number. This can be caused by unintentional gene conversion in Excel.; value encountered: '1A2B'
+ERROR: data_expression.txt: lines [11, 20]: Entrez gene id is non-positive.; values encountered: ['-5', '-1']
+WARNING: data_expression.txt: lines [12, 17]: Entrez gene id is not an integer. This record will not be loaded.; values encountered: ['abc', 'Entrez_Gene_Id']
+ERROR: data_expression.txt: line 13: No Entrez gene id or gene symbol provided for gene.
+ERROR: data_expression.txt: line 14: Blank line
+ERROR: data_expression.txt: line 15: Data line starting with '#' skipped
+ERROR: data_expression.txt: line 16: Expected 5 columns based on header, found 3
+ERROR: data_expression.txt: line 17: Repeated header; value encountered: 'Hugo_Symbol, Entrez_Gene_Id, S1, S2, S3'
+INFO: data_expression.txt: Validation of file complete
+INFO: data_expression.txt: Read 20 lines. Lines with warning: 8. Lines with error: 12
+
+ERROR: data_gene_columns_late.txt: line 1: column 2: Sample ID not defined in clinical file; value encountered: 'Hugo_Symbol'
+ERROR: data_gene_columns_late.txt: line 1: Hugo_Symbol or Entrez_Gene_Id need to be placed before the sample ID columns of the file.
+ERROR: data_gene_columns_late.txt: Invalid column header, file cannot be parsed
+
+ERROR: data_missing_file.txt: File could not be opened
+
+WARNING: data_mixed_newlines.txt: line 1: The recommended column Entrez_Gene_Id was not found. Using Hugo_Symbol for all gene parsing.
+ERROR: data_mixed_newlines.txt: No line breaks recognized in file; value encountered: ''\n', '\r\n''
+INFO: data_mixed_newlines.txt: Validation of file complete
+INFO: data_mixed_newlines.txt: Read 3 lines. Lines with warning: 1. Lines with error: 0
+
+WARNING: data_no_newline.txt: line 1: The recommended column Entrez_Gene_Id was not found. Using Hugo_Symbol for all gene parsing.
+ERROR: data_no_newline.txt: No line breaks recognized in file; value encountered: 'on'
+INFO: data_no_newline.txt: Validation of file complete
+INFO: data_no_newline.txt: Read 1 lines. Lines with warning: 1. Lines with error: 0
+
+WARNING: data_quoted.txt: Found quotation marks around field(s) in the first rows of the file. Fields and values surrounded by quotation marks might be incorrectly loaded (i.e. with the quotation marks included as part of the value); value encountered: 'quotation marks of type: ["] '
+WARNING: data_quoted.txt: line 1: The recommended column Entrez_Gene_Id was not found. Using Hugo_Symbol for all gene parsing.
+ERROR: data_quoted.txt: line 2: columns [2, 3]: Value is neither a real number nor NA; values encountered: ['"1.5"', '"2"']
+INFO: data_quoted.txt: Validation of file complete
+INFO: data_quoted.txt: Read 2 lines. Lines with warning: 1. Lines with error: 1
+
+WARNING: data_ragged.txt: Could not reliably detect file structure. Continuing validation to check for inconsistent column counts.
+WARNING: data_ragged.txt: line 1: The recommended column Entrez_Gene_Id was not found. Using Hugo_Symbol for all gene parsing.
+ERROR: data_ragged.txt: line 2: Expected 3 columns based on header, found 2
+ERROR: data_ragged.txt: line 3: Expected 3 columns based on header, found 4
+INFO: data_ragged.txt: Validation of file complete
+INFO: data_ragged.txt: Read 3 lines. Lines with warning: 1. Lines with error: 2
+
+WARNING: data_single_quoted.txt: Found quotation marks around field(s) in the first rows of the file. Fields and values surrounded by quotation marks might be incorrectly loaded (i.e. with the quotation marks included as part of the value); value encountered: 'quotation marks of type: ['] '
+WARNING: data_single_quoted.txt: line 1: The recommended column Entrez_Gene_Id was not found. Using Hugo_Symbol for all gene parsing.
+ERROR: data_single_quoted.txt: lines [2, 3]: columns [2, 3]: Value is neither a real number nor NA; values encountered: [''1.5'', ''2'', ''1'']
+INFO: data_single_quoted.txt: Validation of file complete
+INFO: data_single_quoted.txt: Read 3 lines. Lines with warning: 1. Lines with error: 2
+
+WARNING: data_spaces.txt: Could not detect a tab separator. Confirm that all separators are tabs.
+
+ERROR: data_binary.txt: line 2: columns [5, 6]: Invalid generic assay binary value: possible values are [yes, no, true, false, NA]; values encountered: ['Yes', '1']
+INFO: data_binary.txt: Validation of file complete
+INFO: data_binary.txt: Read 2 lines. Lines with warning: 0. Lines with error: 1
+
+ERROR: data_arm_cna.txt: line 2: columns [5, 6]: Invalid generic assay categorical value: possible values are [Gain, Loss, Unchanged]; values encountered: ['gain', 'Lost']
+INFO: data_arm_cna.txt: Validation of file complete
+INFO: data_arm_cna.txt: Read 2 lines. Lines with warning: 0. Lines with error: 1
+
+ERROR: data_missing_props.txt: line 1: Missing column: NAME; value encountered: 'ENTITY_STABLE_ID, S1, (...)'
+ERROR: data_missing_props.txt: line 1: Missing column: DESCRIPTION; value encountered: 'ENTITY_STABLE_ID, S1, (...)'
+ERROR: data_missing_props.txt: Invalid column header, file cannot be parsed
+
+ERROR: data_patient_level.txt: line 1: column 5: Patient ID not defined in clinical file; value encountered: 'P9'
+ERROR: data_patient_level.txt: Invalid column header, file cannot be parsed
+
+WARNING: data_treatment_ic50.txt: lines [2, 4]: columns [4, 5]: Value has no decimals and may represent an invalid value.; values encountered: ['5', '0.0']
+ERROR: data_treatment_ic50.txt: line 3: column 4: Value is NaN, therefore, not a valid value.; value encountered: 'nan'
+ERROR: data_treatment_ic50.txt: lines [3, 4]: columns [5, 4]: Value is infinite and, therefore, not a valid value.; values encountered: ['inf', '1e400']
+ERROR: data_treatment_ic50.txt: line 3: column 6: Value cannot be interpreted as a floating point number and is not valid value.; value encountered: 'abc'
+ERROR: data_treatment_ic50.txt: Cell value `drug_a` in column `ENTITY_STABLE_ID` is not unique.
+WARNING: data_treatment_ic50.txt: line 5: Duplicate line for a previously listed feature/gene, this line will be ignored.; value encountered: 'drug_a (already defined on line 2)'
+ERROR: data_treatment_ic50.txt: line 6: Feature id contains one or more illegal characters; value encountered: 'id was`bad id` and only alpha-numeric, _, . and - are allowed.'
+INFO: data_treatment_ic50.txt: Validation of file complete
+INFO: data_treatment_ic50.txt: Read 6 lines. Lines with warning: 3. Lines with error: 3
+
+ERROR: data_log2_cna.txt: line 2: column 5: Value is neither a real number nor NA; value encountered: 'high'
+INFO: data_log2_cna.txt: Validation of file complete
+INFO: data_log2_cna.txt: Read 2 lines. Lines with warning: 0. Lines with error: 1
+
+ERROR: data_methylation.txt: line 1: columns [3, 4]: Sample ID not defined in clinical file; values encountered: ['S9', 'S 3']
+ERROR: data_methylation.txt: line 1: White space in SAMPLE_ID is not supported; value encountered: 'S 3'
+WARNING: data_methylation.txt: line 1: The recommended column Entrez_Gene_Id was not found. Using Hugo_Symbol for all gene parsing.
+ERROR: data_methylation.txt: Invalid column header, file cannot be parsed
+
+INFO: -: Validation complete

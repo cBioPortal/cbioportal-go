@@ -175,6 +175,7 @@ How go works and how to run it ([index](docs/README.md)):
 | [Command-line conventions](docs/cli.md) | JSON output, dry runs, exit codes and suggestions, shared by every program. |
 | [Deployment](docs/deployment.md) | The container image, Kubernetes, the production mirror behind go.cbioportal.org, hub.cbioportal.org and pull request previews. |
 | [Testing](docs/testing.md) | The kinds of tests, the test databases, the e2e setup, and CI. |
+| [Study validator](docs/validator.md) | Checking a study's files before import, as cbioportal-core's `validateData.py` does. |
 
 The move from Java to go ([index](docs/rewrite/README.md)):
 

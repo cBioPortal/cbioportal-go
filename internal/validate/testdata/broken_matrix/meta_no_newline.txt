@@ -1,0 +1,8 @@
+cancer_study_identifier: broken_matrix
+genetic_alteration_type: MRNA_EXPRESSION
+datatype: CONTINUOUS
+stable_id: mirna
+show_profile_in_analysis_tab: false
+profile_name: no_newline
+profile_description: no_newline
+data_filename: data_no_newline.txt

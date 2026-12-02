@@ -1,0 +1,2 @@
+S1	Hugo_Symbol
+1.5	TP53

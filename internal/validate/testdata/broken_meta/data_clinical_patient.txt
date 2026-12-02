@@ -1,0 +1,7 @@
+#Patient Identifier	Overall Survival Status	Overall Survival (Months)	Disease Free Status	Disease Free (Months)
+#Patient	OS status	OS months	DFS status	DFS months
+#STRING	STRING	NUMBER	STRING	NUMBER
+#1	1	1	1	1
+PATIENT_ID	OS_STATUS	OS_MONTHS	DFS_STATUS	DFS_MONTHS
+P1	0:LIVING	12.5	0:DiseaseFree	10
+P2	0:LIVING	12.5	0:DiseaseFree	10

@@ -1,0 +1,9 @@
+INFO: meta_clinical_sample.txt: Validation of meta file complete
+
+INFO: meta_study.txt: Validation of meta file complete
+INFO: meta_study.txt: Setting reference genome to human (GRCh37, hg19)
+
+ERROR: data_clinical_sample.txt: 3 comment lines at start of clinical data file, expected 4
+ERROR: data_clinical_sample.txt: Invalid header comments, file cannot be parsed
+
+ERROR: -: Sample file could not be parsed. Please fix the problems found there first before continuing.

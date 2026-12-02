@@ -1,0 +1,88 @@
+ERROR: meta_bad_line.txt: line 2: Invalid meta file entry, no ':' found
+
+INFO: meta_bad_stable_id.txt: Validation of meta file complete
+ERROR: meta_bad_stable_id.txt: `stable_id` is not valid (empty string or contains one or more illegal characters); value encountered: 'bad id!'
+
+INFO: meta_clinical_patient.txt: Validation of meta file complete
+
+INFO: meta_clinical_sample.txt: Validation of meta file complete
+
+ERROR: meta_cna.txt: Invalid genetic_alteration_type, datatype, and stable_id combination: (COPY_NUMBER_ALTERATION, DISCRETE, cna_foo). Please check your meta files.; value encountered: 'cna_foo'
+
+ERROR: meta_expression.txt: Gene panel ID is not in database. Please import this gene panel before loading study data.; value encountered: 'UNKNOWN_PANEL'
+INFO: meta_expression.txt: Validation of meta file complete
+
+INFO: meta_expression_again.txt: Validation of meta file complete
+ERROR: meta_expression_again.txt: stable_id repeated. It should be unique across all files in a directory; value encountered: 'rna_seq_v2_mrna'
+
+ERROR: meta_fusion.txt: The Fusion file format is deprecated. Consider adding the data in Structural Variant format.; value encountered: 'genetic_alteration_type: MUTATION_EXTENDED, datatype: FUSION'
+
+ERROR: meta_log2_cna.txt: The 'show_profile_in_analysis_tab' setting must be 'false', as this is only applicable for CNA data of the DISCRETE type.; value encountered: 'show_profile_in_analysis_tab: true'
+INFO: meta_log2_cna.txt: Validation of meta file complete
+
+ERROR: meta_missing_field.txt: Missing field 'profile_name' in meta file
+
+ERROR: meta_no_type.txt: Could not determine the file type. Did not find expected meta file fields. Please check your meta files for correct configuration.
+
+ERROR: meta_other_study.txt: Cancer study identifier is not consistent across files, expected 'broken_meta'; value encountered: 'other'
+
+WARNING: meta_study.txt: Unrecognized field in meta file; value encountered: 'short_name'
+ERROR: meta_study.txt: The maximum length of the 'name' value is 255; value encountered: 'NNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNN (300)'
+INFO: meta_study.txt: Validation of meta file complete
+ERROR: meta_study.txt: Unknown reference genome defined. Should be one of ['hg19', 'hg38', 'mm10']; value encountered: 'hg18'
+
+WARNING: -: Citation is required when providing a PubMed ID (pmid)
+ERROR: -: The PMID field in meta_study should not contain any embedded whitespace; value encountered: '123, 45 6,abc'
+ERROR: -: The PMID field in meta_study should be a comma separated list of integers; values encountered: ['45 6', 'abc']
+
+ERROR: meta_unknown_type.txt: Could not determine the file type. Please check your meta files for correct configuration.; value encountered: 'genetic_alteration_type: FOO, datatype: BAR'
+
+INFO: meta_zscores.txt: Validation of meta file complete
+
+INFO: meta_zscores_self.txt: Validation of meta file complete
+
+ERROR: -: Cancer type of study is neither known to the portal nor defined in a cancer_type file; value encountered: 'unknown_type'
+
+INFO: data_clinical_sample.txt: Validation of file complete
+INFO: data_clinical_sample.txt: Read 7 lines. Lines with warning: 0. Lines with error: 0
+
+INFO: case_lists/cases_bad_prefix.txt: Validation of meta file complete
+ERROR: case_lists/cases_bad_prefix.txt: Stable_id of case list does not start with the study id (broken_meta) followed by an underscore; value encountered: 'other_list'
+
+INFO: case_lists/cases_samples.txt: Validation of meta file complete
+WARNING: case_lists/cases_samples.txt: Duplicate Sample ID in case list; value encountered: 'S1, S2'
+ERROR: case_lists/cases_samples.txt: Sample ID not defined in clinical file; values encountered: ['S9', 'S 2']
+ERROR: case_lists/cases_samples.txt: White space in sample id is not supported; value encountered: 'S 2'
+
+INFO: case_lists/cases_bad_category.txt: Validation of meta file complete
+ERROR: case_lists/cases_bad_category.txt: Invalid case list category; value encountered: 'nonsense'
+
+WARNING: case_lists/cases_extra.txt: Unrecognized field in case list file; value encountered: 'extra_field'
+INFO: case_lists/cases_extra.txt: Validation of meta file complete
+
+ERROR: case_lists/cases_no_colon.txt: line 2: Invalid case list file entry, no ':' found
+
+ERROR: case_lists/cases_other_study.txt: Cancer study identifier is not consistent across files, expected 'broken_meta'; value encountered: 'other'
+
+ERROR: case_lists/cases_missing.txt: Missing field 'case_list_name' in case list file
+
+INFO: -: Validation of case list folder complete
+ERROR: -: No case list found with stable_id 'broken_meta_all', consider adding 'add_global_case_list: true' to the meta_study.txt file
+
+INFO: data_clinical_patient.txt: Validation of file complete
+INFO: data_clinical_patient.txt: Read 7 lines. Lines with warning: 0. Lines with error: 0
+
+WARNING: data_expression.txt: line 1: The recommended column Entrez_Gene_Id was not found. Using Hugo_Symbol for all gene parsing.
+INFO: data_expression.txt: Validation of file complete
+INFO: data_expression.txt: Read 2 lines. Lines with warning: 1. Lines with error: 0
+
+INFO: data_ga.txt: Validation of file complete
+INFO: data_ga.txt: Read 2 lines. Lines with warning: 0. Lines with error: 0
+
+ERROR: data_log2_missing.txt: File could not be opened
+
+ERROR: meta_zscores.txt: Invalid source_stable_id. Expected one of ['rna_seq_v2_mrna', 'rna_seq_v2_mrna_median_Zscores', 'mrna_median_Zscores'], which are stable ids of expression files in this study; value encountered: 'nonexistent'
+
+ERROR: meta_zscores_self.txt: Both source_stable_id and stable_id refers to the same profile; value encountered: 'mrna_median_Zscores'
+
+INFO: -: Validation complete

@@ -1,0 +1,2 @@
+ENTITY_STABLE_ID	NAME	DESCRIPTION	S1	S2	S3	S4
+1p	1p	Arm 1p	Gain	Loss	Unchanged	NA

@@ -11,4 +11,5 @@ the differences between the two, are in [rewrite/](rewrite/).
 | [Command-line conventions](cli.md) | The rules the programs share: JSON output, dry runs, exit codes and suggestions. |
 | [Deployment](deployment.md) | Running go in production: the container image, Kubernetes, the production mirror, hub.cbioportal.org and pull request previews. |
 | [Testing](testing.md) | The unit, contract and end-to-end tests, and how to run them. |
+| [Study validator](validator.md) | Checking a study's files before import, as cbioportal-core's `validateData.py` does, and which of its checks are covered. |
 | [The rewrite](rewrite/) | How go compares with the Java backend and what is left before switching. |
