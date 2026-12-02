@@ -13,6 +13,7 @@
 //	cbioportal-ops hub import-pr         import datahub PR_NUMBER's studies into its preview
 //	cbioportal-ops hub teardown <N>      remove datahub pull request N's preview
 //	cbioportal-ops hub gc                remove the previews of closed or unlabelled datahub PRs
+//	cbioportal-ops hub validate-all      validate every study on datahub's master branch
 package main
 
 import (
@@ -67,7 +68,7 @@ Exit status: 0 success, 1 failure, 2 invalid command line or settings.`,
 	previewCmd := &cobra.Command{Use: "preview", Short: "build and remove the previews of cbioportal-go pull requests"}
 	previewCmd.AddCommand(previewSetup(ctx), previewTeardown(ctx), previewGC(ctx))
 	hubCmd := &cobra.Command{Use: "hub", Short: "keep hub.cbioportal.org at datahub's master, and preview datahub pull requests"}
-	hubCmd.AddCommand(hubSyncMaster(ctx), hubImportPR(ctx), hubTeardown(ctx), hubGC(ctx))
+	hubCmd.AddCommand(hubSyncMaster(ctx), hubImportPR(ctx), hubTeardown(ctx), hubGC(ctx), hubValidateAll(ctx))
 	root.AddCommand(previewCmd, hubCmd)
 	cli.AddVersion(root, name)
 	return root
@@ -146,6 +147,21 @@ func hubSyncMaster(ctx context.Context) *cobra.Command {
 				return cli.Usage(err)
 			}
 			return finish(cmd, hub.SyncMaster(ctx, st))
+		},
+	}
+}
+
+func hubValidateAll(ctx context.Context) *cobra.Command {
+	return &cobra.Command{
+		Use:   "validate-all",
+		Short: "validate every study on datahub's master branch and report a Check Run",
+		Args:  cli.ArgsBetween(0, 0),
+		RunE: func(cmd *cobra.Command, _ []string) error {
+			st, err := hub.WeeklySettingsFromEnv()
+			if err != nil {
+				return cli.Usage(err)
+			}
+			return finish(cmd, hub.ValidateAll(ctx, st, github.FromEnv()))
 		},
 	}
 }

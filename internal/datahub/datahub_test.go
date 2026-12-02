@@ -163,6 +163,59 @@ func TestPullLFS(t *testing.T) {
 	}
 }
 
+// With an ObjectCache, a checkout made again from scratch takes its objects
+// from the cache, downloads only new ones, and PruneObjectCache drops the
+// objects the checkout no longer has.
+func TestPullLFSObjectCache(t *testing.T) {
+	cacheDir := t.TempDir()
+	oidA, ptrA := pointer("a data\n")
+	oidB, ptrB := pointer("b data\n")
+	oidC, ptrC := pointer("c data\n")
+	var batches int
+	store := lfsServer(t, map[string]string{oidA: "a data\n", oidB: "b data\n", oidC: "c data\n"}, &batches)
+
+	checkout := func(files map[string]string) (*Checkout, string) {
+		repo := t.TempDir()
+		study := filepath.Join(repo, "public", "s")
+		os.MkdirAll(study, 0o755)
+		for name, content := range files {
+			os.WriteFile(filepath.Join(study, name), []byte(content), 0o644)
+		}
+		return &Checkout{Dir: repo, LFSURL: store.URL, ObjectCache: cacheDir}, study
+	}
+
+	c, _ := checkout(map[string]string{"a.txt": ptrA, "b.txt": ptrB})
+	if n, err := c.PullLFS(context.Background(), "public/s"); err != nil || n != 2 {
+		t.Fatalf("first checkout: %d downloaded, %v", n, err)
+	}
+	// The next week's checkout: a.txt is unchanged, b.txt is replaced by c.txt.
+	c, study := checkout(map[string]string{"a.txt": ptrA, "c.txt": ptrC})
+	n, err := c.PullLFS(context.Background(), "public/s")
+	if err != nil || n != 1 {
+		t.Fatalf("second checkout: %d downloaded, %v", n, err)
+	}
+	for name, want := range map[string]string{"a.txt": "a data\n", "c.txt": "c data\n"} {
+		if b, _ := os.ReadFile(filepath.Join(study, name)); string(b) != want {
+			t.Errorf("%s: %q", name, b)
+		}
+	}
+	removed, freed, err := c.PruneObjectCache()
+	if err != nil || removed != 1 || freed != int64(len("b data\n")) {
+		t.Errorf("prune: %d removed, %d bytes, %v", removed, freed, err)
+	}
+	for oid, want := range map[string]bool{oidA: true, oidB: false, oidC: true} {
+		if _, err := os.Stat(c.cachePath(oid)); (err == nil) != want {
+			t.Errorf("%s cached %v, want %v", oid[:8], err == nil, want)
+		}
+	}
+	// All cached: no request to the store.
+	before := batches
+	c, _ = checkout(map[string]string{"a.txt": ptrA})
+	if n, err := c.PullLFS(context.Background(), "public/s"); err != nil || n != 0 || batches != before {
+		t.Errorf("cached checkout: %d downloaded, %d batch requests, %v", n, batches-before, err)
+	}
+}
+
 // A store that hands out a link for every object, like datahub's S3 one,
 // answers 403 for an object it does not hold; the fallback store has it.
 func TestPullLFSFallsBackOnRefusedDownload(t *testing.T) {

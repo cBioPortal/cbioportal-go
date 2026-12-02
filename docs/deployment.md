@@ -16,6 +16,7 @@ previews of cbioportal-go.
 - [hub.cbioportal.org](#hubcbioportalorg)
   - [Following datahub's master branch](#following-datahubs-master-branch)
   - [Pull request previews](#pull-request-previews)
+  - [Weekly validation of every study](#weekly-validation-of-every-study)
 - [PR previews](#pr-previews)
 
 ## Container image
@@ -485,6 +486,23 @@ of closed or unlabelled pull requests that the cleanup missed.
 The settings are listed in [ops/cbioportal.org](../ops/cbioportal.org/).
 The jobs can also run locally against any ClickHouse, datahub copy
 (`DATAHUB_GIT`) and GitHub API (`GITHUB_API`).
+
+### Weekly validation of every study
+
+Once a week, a job checks every study on datahub's `master` branch with the
+Go validator (`cbioportal-ops hub validate-all`). It uses the same inputs as
+datahub's pull request check: the study's files and `.circleci/portalinfo`.
+So a study that broke because the reference data or the validator changed
+shows up even when nobody changed the study.
+
+The result is a "Weekly study validation" check on `master`'s newest commit
+in cBioPortal/datahub. It fails when a study has errors, and lists those
+studies with their errors. The full text and HTML reports of every study are
+kept on the job's volume for four weeks.
+
+datahub's large files are about 130 GB. The job keeps them on a persistent
+volume, so each week it downloads only the files that changed. It runs in the
+same AWS region as datahub's file store, so the download costs little.
 
 ## PR previews
 

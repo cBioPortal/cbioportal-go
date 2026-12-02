@@ -99,6 +99,16 @@ func (c *Checkout) PullLFS(ctx context.Context, sub string) (int, error) {
 	if len(files) == 0 {
 		return 0, nil
 	}
+	total := len(files)
+	if c.ObjectCache != "" {
+		if files, err = c.linkCached(files); err != nil {
+			return 0, err
+		}
+		if len(files) == 0 {
+			c.logf("  %d LFS files, all cached", total)
+			return 0, nil
+		}
+	}
 	store := c.LFSURL
 	if store == "" {
 		store = LFSURL()
@@ -116,6 +126,17 @@ func (c *Checkout) PullLFS(ctx context.Context, sub string) (int, error) {
 			return 0, err
 		}
 	}
+	if c.ObjectCache != "" {
+		downloaded := map[string]Pointer{}
+		for path, p := range files {
+			if _, ok := missing[path]; !ok {
+				downloaded[path] = p
+			}
+		}
+		if err := c.cache(downloaded); err != nil {
+			return 0, err
+		}
+	}
 	if len(missing) > 0 {
 		var names []string
 		for path := range missing {
@@ -123,8 +144,91 @@ func (c *Checkout) PullLFS(ctx context.Context, sub string) (int, error) {
 		}
 		return 0, fmt.Errorf("LFS objects not found: %s", strings.Join(names, ", "))
 	}
+	if c.ObjectCache != "" {
+		c.logf("  %d LFS files downloaded, %d cached", len(files), total-len(files))
+		return len(files), nil
+	}
 	c.logf("  %d LFS files downloaded", len(files))
 	return len(files), nil
+}
+
+// cachePath is where ObjectCache keeps the object oid.
+func (c *Checkout) cachePath(oid string) string {
+	return filepath.Join(c.ObjectCache, oid[:2], oid)
+}
+
+// linkCached replaces the pointer files whose objects ObjectCache holds
+// with links to them, and returns the others.
+func (c *Checkout) linkCached(files map[string]Pointer) (map[string]Pointer, error) {
+	if c.used == nil {
+		c.used = map[string]bool{}
+	}
+	rest := map[string]Pointer{}
+	for path, p := range files {
+		c.used[p.OID] = true
+		cached := c.cachePath(p.OID)
+		if info, err := os.Stat(cached); err != nil || info.Size() != p.Size {
+			rest[path] = p
+			continue
+		}
+		if err := os.Remove(path); err != nil {
+			return nil, err
+		}
+		if err := os.Link(cached, path); err != nil {
+			if err := copyFile(cached, path); err != nil {
+				return nil, err
+			}
+		}
+	}
+	return rest, nil
+}
+
+// cache adds the downloaded files' objects to ObjectCache.
+func (c *Checkout) cache(files map[string]Pointer) error {
+	for path, p := range files {
+		cached := c.cachePath(p.OID)
+		if _, err := os.Stat(cached); err == nil {
+			continue
+		}
+		if err := os.MkdirAll(filepath.Dir(cached), 0o755); err != nil {
+			return err
+		}
+		if err := os.Link(path, cached); err != nil && !errors.Is(err, fs.ErrExist) {
+			if err := copyFile(path, cached); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
+}
+
+// PruneObjectCache deletes the objects in ObjectCache that no PullLFS of
+// this Checkout placed, so the cache holds only the objects of the current
+// checkout. Call it after the last PullLFS. It returns the number of
+// objects deleted and their size.
+func (c *Checkout) PruneObjectCache() (removed int, freed int64, err error) {
+	if c.ObjectCache == "" {
+		return 0, 0, nil
+	}
+	if _, err := os.Stat(c.ObjectCache); errors.Is(err, fs.ErrNotExist) {
+		return 0, 0, nil
+	}
+	err = filepath.WalkDir(c.ObjectCache, func(path string, d fs.DirEntry, err error) error {
+		if err != nil || d.IsDir() || c.used[d.Name()] {
+			return err
+		}
+		info, err := d.Info()
+		if err != nil {
+			return err
+		}
+		if err := os.Remove(path); err != nil {
+			return err
+		}
+		removed++
+		freed += info.Size()
+		return nil
+	})
+	return removed, freed, err
 }
 
 func (c *Checkout) rel(path string) string {

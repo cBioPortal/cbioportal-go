@@ -25,6 +25,7 @@ The image copies them, and the settings files, into `/app/deploy/`.
 |---|---|---|
 | `hub-import.sh` | `cbioportal-ops hub import-pr` | The import job of a datahub pull request labelled `preview`. It loads the studies that pull request changes into the pull request's own preview, at datahub-pr-&lt;N&gt;.gopreview.cbioportal.org. |
 | | `cbioportal-ops hub sync-master` | The job that keeps hub.cbioportal.org at datahub's `master` branch. It runs every minute and imports only when `master` has moved. |
+| | `cbioportal-ops hub validate-all` | The weekly job that validates every study on datahub's `master` branch and reports the result as a "Weekly study validation" check on that commit. |
 | | `cbioportal-ops hub teardown <N>`, `hub gc` | Removes the databases of one datahub pull request's preview, or of every such preview whose pull request is closed or unlabelled. With `--dry-run`, it only logs what it would remove. |
 | `pr-preview-setup.sh` | `cbioportal-ops preview setup` | Builds the databases of a cbioportal-go pull request preview, at pr-&lt;N&gt;.gopreview.cbioportal.org. |
 | `pr-preview-teardown.sh` | `cbioportal-ops preview teardown <N>`, `preview gc` (`--gc`) | Removes the databases of one preview, or of every preview whose pull request is closed or unlabelled. With `--dry-run`, it only logs what it would remove. |
@@ -55,6 +56,27 @@ last commit imported (`<raw>._hub_master_sync`). Otherwise it imports every
 study that changed since then in one import at the head commit, removes
 the studies deleted from `master`, and records the head only when the
 import succeeded.
+
+**`hub validate-all`**
+
+| Setting | Default | Meaning |
+|---|---|---|
+| `WORKDIR` | `/data` | a persistent volume: the checkout (`datahub/`), the LFS file cache (`lfs-objects/`) and the reports (`reports/<date>/`) |
+| `DATAHUB_BRANCH` | `master` | the datahub branch to validate |
+| `VALIDATE_CONCURRENCY` | 2 | studies validated at the same time |
+| `KEEP_REPORTS` | 4 | weeks of reports kept |
+| `LOG_URL` | | link to the job's logs, from the check |
+
+Each run checks out the branch's newest commit again from scratch. The large
+files of its studies (Git LFS) come from the cache on the volume, so a run
+downloads only the files that are new since the last one. Files no longer in
+datahub are then deleted from the cache. Each study is checked with the Go
+validator against `.circleci/portalinfo`, the same inputs as datahub's own
+pull request check. A study whose files cannot be downloaded is reported as
+not validated. The check fails when a study has errors: its summary lists
+those studies and its text their errors. The job itself fails only when it
+could not run, for example when the checkout fails. The text and HTML
+reports of every study stay on the volume.
 
 **`hub import-pr`**
 

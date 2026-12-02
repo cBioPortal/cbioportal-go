@@ -46,9 +46,16 @@ type Checkout struct {
 	// FallbackLFSURL, when set, is tried for objects the LFS store does not
 	// have, e.g. the GitHub LFS of a pull request's head repository.
 	FallbackLFSURL string
-	Logf           func(format string, args ...any)
+	// ObjectCache, when set, is a directory that keeps every LFS object
+	// PullLFS downloads, named by its oid. PullLFS then links the cached
+	// objects into the checkout instead of downloading them again, so a
+	// checkout made again from scratch downloads only new objects. It must
+	// be outside Dir, on the same file system.
+	ObjectCache string
+	Logf        func(format string, args ...any)
 
 	fetched string
+	used    map[string]bool // the oids PullLFS placed, for PruneObjectCache
 }
 
 func (c *Checkout) logf(format string, args ...any) {
