@@ -75,11 +75,12 @@ import succeeded.
 | `VALIDATE_TIMEOUT` | 3600 | seconds one study's validation may take |
 
 Each study is validated in the background, starting when it is imported.
-The import lock is released when the import is done. The job then waits for
-the validations before its final report. Studies are imported whatever the
-result. The Check Run passes when every study was imported; validation
-errors are counted in its title (datahub's CircleCI fails on them). Its summary gives each
-study's error and warning counts, and its text lists the messages (see
+When the import is done, the job releases the import lock and completes the
+"Hub preview import" check, which passes when every study was imported.
+Studies are imported whatever the validator finds. The job then waits for
+the validations and completes the "Hub preview validation" check, which
+fails when a study has validation errors. Its summary gives each study's
+error and warning counts, and its text lists the messages (see
 [docs/deployment.md](../../docs/deployment.md#hubcbioportalorg)).
 
 A `hub-preview: pr-studies-plus-hub` line in the pull request description

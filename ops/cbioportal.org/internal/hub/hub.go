@@ -142,9 +142,11 @@ type run struct {
 	// while the lock is held.
 	unlock func()
 
-	validator   *Validator
+	validator *Validator
+	// vstatus is the validation's own Check Run, so the import's check
+	// completes as soon as the preview is ready.
+	vstatus     *github.Status
 	validations map[string]Validation // by study directory, relative to the checkout
-	invalid     int                   // studies with validation errors
 	order       []string              // validated study directories, in order
 	running     []*runningValidation  // started, not yet collected
 	// byDir holds the validations whose study is still importing. The
@@ -329,14 +331,9 @@ func (r *run) conclude(res *studyimport.Result, panelsChanged bool) error {
 	r.complete = conclusion == "success"
 	r.status.DeploymentConclusion = conclusion
 	r.releaseLock()
-	if len(r.running) > 0 {
-		job.Logf("import done (%s); waiting for %d validation(s)", title, len(r.running))
-		r.status.Progress(r.ctx, title+"; validating...", r.progressSummary())
-	}
-	r.waitValidations()
 	r.addFailed()
 	r.addResults(res, r.repo, panelsChanged)
-	return r.finish(WithValidation(conclusion, title, r.invalid))
+	return r.finish(conclusion, title)
 }
 
 // releaseLock records a complete import and releases the import lock, if
@@ -352,7 +349,7 @@ func (r *run) releaseLock() {
 func (r *run) progressSummary() string {
 	var s job.Summary
 	for _, st := range r.failed {
-		s.Add("%s", r.studyLine(r.repo, st))
+		s.Add("%s", r.importLine(r.repo, st))
 	}
 	return r.summary.String() + s.String()
 }
@@ -360,7 +357,7 @@ func (r *run) progressSummary() string {
 // addFailed adds the summary lines of the studies that failed to stage.
 func (r *run) addFailed() {
 	for _, st := range r.failed {
-		r.summary.Add("%s", r.studyLine(r.repo, st))
+		r.summary.Add("%s", r.importLine(r.repo, st))
 	}
 	r.failed = nil
 }
@@ -399,7 +396,12 @@ func (r *run) setupValidation(ctx context.Context, co *datahub.Checkout, files [
 	}
 	r.validator = &Validator{Python: r.Python, Script: r.Validator, InfoDir: info, Timeout: r.ValidateTimeout, Logf: job.Logf}
 	r.validations = map[string]Validation{}
+	r.vstatus = &github.Status{C: r.gh, Repo: DatahubRepo, SHA: r.HeadSHA, CheckName: ValidationCheck, LogURL: r.LogURL, Logf: job.Logf}
+	r.vstatus.Start(ctx, "Validating studies...", fmt.Sprintf("Each study is checked with cbioportal-core's validator as it is imported. [Logs](%s)", r.LogURL), "")
 }
+
+// ValidationCheck is the name of the validation's Check Run.
+const ValidationCheck = "Hub preview validation"
 
 // runningValidation is a study's validation in the background. Its
 // directory is deleted once both the validation and the study's import
@@ -463,22 +465,54 @@ func (r *run) waitValidations() {
 		res := <-v.done
 		r.validations[v.name] = res
 		r.order = append(r.order, v.name)
-		if res.Failed() {
-			r.invalid++
-		}
 	}
 	r.running = nil
 }
 
-// WithValidation adds the number of studies with validation errors to an
-// import's title. The conclusion stays the import's own: datahub's CI
-// already fails a pull request whose studies do not validate, and the
-// preview check says whether the preview could be built.
-func WithValidation(conclusion, title string, invalid int) (string, string) {
-	if invalid == 0 || conclusion == "skipped" {
-		return conclusion, title
+// finishValidation waits for the validations and completes their Check
+// Run, if one was started. A study's files are deleted once its validation
+// ends.
+func (r *run) finishValidation() {
+	if len(r.running) > 0 {
+		job.Logf("waiting for %d validation(s)", len(r.running))
 	}
-	return conclusion, fmt.Sprintf("%s; %d with validation errors", title, invalid)
+	r.waitValidations()
+	if r.vstatus == nil {
+		return
+	}
+	conclusion, title, summary := ValidationResult(r.order, r.validations)
+	r.vstatus.Text = ValidationText(r.order, r.validations, r.LogURL)
+	r.vstatus.Finish(r.ctx, conclusion, title, summary+fmt.Sprintf("\n[Import logs](%s)", r.LogURL), r.LogURL, "")
+}
+
+// ValidationResult is the validation Check Run's conclusion, title and
+// summary for the validated study directories (studies, in order). The
+// check fails when a study has validation errors, and is neutral when no
+// study could be validated or a validation could not run.
+func ValidationResult(studies []string, results map[string]Validation) (conclusion, title, summary string) {
+	var s job.Summary
+	invalid, notRun := 0, 0
+	for _, name := range studies {
+		v := results[name]
+		switch {
+		case v.Err != nil:
+			notRun++
+		case v.Failed():
+			invalid++
+		}
+		s.Add("- `%s`: %s", name, v.Note())
+	}
+	switch {
+	case len(studies) == 0:
+		return "neutral", "No study validated", "No study was validated: the import stopped before any study was staged.\n"
+	case invalid > 0:
+		conclusion, title = "failure", fmt.Sprintf("%d of %d with validation errors", invalid, len(studies))
+	case notRun > 0:
+		conclusion, title = "neutral", fmt.Sprintf("%d of %d not validated", notRun, len(studies))
+	default:
+		conclusion, title = "success", fmt.Sprintf("%d of %d valid", len(studies), len(studies))
+	}
+	return conclusion, title, s.String()
 }
 
 // Plan returns the study directories of a pull request's changed files,
@@ -495,15 +529,6 @@ func Plan(files []string, only []string) (studies, unchanged []string, panels bo
 		studies = job.Intersect(studies, only)
 	}
 	return studies, unchanged, datahub.TouchesGenePanels(files)
-}
-
-// studyLine is the summary line of a study, with its validation.
-func (r *run) studyLine(repo string, st studyimport.StudyResult) string {
-	line := r.importLine(repo, st)
-	if v, ok := r.validations[rel(repo, st.Dir)]; ok {
-		line += " · " + v.Note()
-	}
-	return line
 }
 
 // importLine is the import part of a study's summary line.
@@ -531,7 +556,7 @@ func (r *run) addResults(res *studyimport.Result, repo string, panelsChanged boo
 		if st.Status == studyimport.Failed {
 			continue // reported with addFailed
 		}
-		r.summary.Add("%s", r.studyLine(repo, st))
+		r.summary.Add("%s", r.importLine(repo, st))
 	}
 	if res.RebuildErr != nil {
 		job.Logf("the rebuild failed too; the preview keeps serving its previous build")
@@ -573,15 +598,18 @@ func Conclusion(ok, failed int) (string, string) {
 }
 
 // finish records a complete import, releases the lock, and posts the final
-// Check Run and Deployment status.
+// Check Run and Deployment status. Then it waits for the validations and
+// completes their Check Run.
 func (r *run) finish(conclusion, title string) error {
 	r.releaseLock()
-	r.waitValidations()
 	r.addFailed()
 	firstOK := FirstStudyLink(r.summary.String())
 	details := r.LogURL
 	if conclusion == "success" && firstOK != "" {
 		details = firstOK
+	}
+	if r.vstatus != nil {
+		r.summary.Add("\nThe %s check shows each study's validation.", ValidationCheck)
 	}
 	r.summary.Add("\n[Import logs](%s)", r.LogURL)
 	job.Logf("result: %s: %s", conclusion, title)
@@ -590,8 +618,8 @@ func (r *run) finish(conclusion, title string) error {
 	if env == "" {
 		env = r.Base + "/"
 	}
-	r.status.Text = ValidationText(r.order, r.validations, r.LogURL)
 	r.status.Finish(r.ctx, conclusion, title, r.summary.String(), details, env)
+	r.finishValidation()
 	if conclusion == "failure" && !r.complete {
 		return ErrFailed
 	}

@@ -435,10 +435,12 @@ The job:
    As each study is imported, the job also starts checking it with
    cbioportal-core's validator (`validateData.py`). The check runs in the
    background, so it does not slow the import down.
-3. When the import is done, it waits for the checks to finish, up to an
-   hour per study.
-4. It reports a Check Run and a Deployment on the pull request. The
-   Deployment links to the preview.
+3. When the import is done, it completes the "Hub preview import" check
+   and the Deployment on the pull request. The Deployment links to the
+   preview, which can be looked at from then on.
+4. It waits for the validator to finish, up to an hour per study, and
+   completes the "Hub preview validation" check. A study with large data
+   files can take the validator half an hour.
 
 **Validation.** The validator compares each study with the hub's reference
 data: cancer types, genes, gene sets and gene panels. The job reads these
@@ -450,15 +452,17 @@ Entrez id only. Gene aliases are not checked, as when the validator asks a
 portal's API directly.
 
 A study is imported whatever the validator finds, so the preview can always
-be looked at. The Check Run shows, for each study, whether validation passed
-or how many errors and warnings it found, and lists the messages under the
+be looked at. The import check passes when every study was imported. The
+validation check shows, for each study, whether validation passed or how
+many errors and warnings it found, and lists the messages under the
 summary, up to GitHub's size limit. The job's log has the full output. The
-Check Run passes when every study was imported, even with validation
-errors: its title then says how many studies have errors, and datahub's own
-validation in CircleCI is the check that fails on them. A commit
-whose studies all imported is not imported again, even if validation failed.
-If the validator is missing or the hub's API cannot be read, the studies are
-imported without validation and the summary says so.
+validation check fails when a study has validation errors. It is neutral
+when a study could not be validated, for example when the job was stopped.
+A stopped job still completes both checks. A commit whose studies all
+imported is not imported again, even if validation failed. If the validator
+is missing or the hub's API cannot be read, the studies are imported
+without validation, there is no validation check, and the import check's
+summary says so.
 
 If a study fails to load, it is removed from the preview. If the build of
 the portal tables fails, the pull request's studies are removed and the

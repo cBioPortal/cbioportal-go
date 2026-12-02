@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"net/url"
+	"time"
 )
 
 // Status reports a job's progress on a commit: a Check Run (shown in the
@@ -96,7 +97,12 @@ func (s *Status) logf(format string, args ...any) {
 	}
 }
 
-// Start posts the Check Run and the Deployment (in progress, at envURL).
+// finalTimeout bounds Finish's posts. It fits in a pod's 30-second
+// shutdown grace period.
+const finalTimeout = 20 * time.Second
+
+// Start posts the Check Run and, when Environment is set, the Deployment
+// (in progress, at envURL).
 func (s *Status) Start(ctx context.Context, title, summary, envURL string) {
 	if !s.C.HasApp() {
 		return
@@ -108,6 +114,12 @@ func (s *Status) Start(ctx context.Context, title, summary, envURL string) {
 		s.logf("WARN: could not create the check run: %v", err)
 	}
 	s.checkID = check.ID
+	if s.Environment == "" {
+		if s.checkID != 0 {
+			s.logf("posted check run %d", s.checkID)
+		}
+		return
+	}
 	if err := s.C.Send(ctx, "POST", "/repos/"+s.Repo+"/deployments", DeploymentCreate(s.SHA, s.Environment, s.Description), &deploy); err != nil {
 		s.logf("WARN: could not create the deployment: %v", err)
 	}
@@ -133,8 +145,12 @@ func (s *Status) Progress(ctx context.Context, title, summary string) {
 }
 
 // Finish completes the Check Run (linking detailsURL) and sets the
-// Deployment's state for the conclusion (linking envURL).
+// Deployment's state for the conclusion (linking envURL). It posts even
+// when ctx is cancelled, as when the job is told to stop, so a stopped job
+// still completes its Check Run.
 func (s *Status) Finish(ctx context.Context, conclusion, title, summary, detailsURL, envURL string) {
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), finalTimeout)
+	defer cancel()
 	if s.checkID != 0 {
 		if err := s.C.Send(ctx, "PATCH", fmt.Sprintf("/repos/%s/check-runs/%d", s.Repo, s.checkID), s.withText(CheckRunComplete(conclusion, detailsURL, title, summary)), nil); err != nil {
 			s.logf("WARN: could not update check run %d: %v", s.checkID, err)

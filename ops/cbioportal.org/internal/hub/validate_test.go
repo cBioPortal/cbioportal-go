@@ -3,11 +3,14 @@ package hub
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
+	"maps"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -73,22 +76,28 @@ func TestValidate(t *testing.T) {
 	}
 }
 
-func TestWithValidation(t *testing.T) {
+func TestValidationResult(t *testing.T) {
+	pass, warn := Validation{}, Validation{Exit: 3, Warnings: []string{"WARNING: w"}}
+	fail, notRun := Validation{Exit: 1, Errors: []string{"ERROR: e"}}, Validation{Err: errors.New("context canceled")}
 	tests := []struct {
-		concl, title string
-		invalid      int
-		want, text   string
+		results           map[string]Validation
+		conclusion, title string
 	}{
-		{"success", "Imported 2 of 2", 0, "success", "Imported 2 of 2"},
-		{"success", "Imported 2 of 2", 1, "success", "Imported 2 of 2; 1 with validation errors"},
-		{"neutral", "Imported 1 of 2", 1, "neutral", "Imported 1 of 2; 1 with validation errors"},
-		{"failure", "Imported 0 of 1", 1, "failure", "Imported 0 of 1; 1 with validation errors"},
-		{"skipped", "Superseded by a newer commit", 1, "skipped", "Superseded by a newer commit"},
+		{map[string]Validation{}, "neutral", "No study validated"},
+		{map[string]Validation{"public/a": pass, "public/b": warn}, "success", "2 of 2 valid"},
+		{map[string]Validation{"public/a": pass, "public/b": fail}, "failure", "1 of 2 with validation errors"},
+		{map[string]Validation{"public/a": notRun, "public/b": fail}, "failure", "1 of 2 with validation errors"},
+		{map[string]Validation{"public/a": notRun}, "neutral", "1 of 1 not validated"},
 	}
 	for _, tt := range tests {
-		if c, text := WithValidation(tt.concl, tt.title, tt.invalid); c != tt.want || text != tt.text {
-			t.Errorf("%s/%d: %s %q", tt.concl, tt.invalid, c, text)
+		studies := slices.Sorted(maps.Keys(tt.results))
+		if c, title, _ := ValidationResult(studies, tt.results); c != tt.conclusion || title != tt.title {
+			t.Errorf("%v: %s %q", studies, c, title)
 		}
+	}
+	_, _, summary := ValidationResult([]string{"public/a", "public/b"}, map[string]Validation{"public/a": notRun, "public/b": fail})
+	if want := "- `public/a`: validation not performed (see logs)\n- `public/b`: :x: validation: 1 error\n"; summary != want {
+		t.Errorf("summary %q, want %q", summary, want)
 	}
 }
 
@@ -126,9 +135,9 @@ func TestValidatedSummary(t *testing.T) {
 	r.ok, r.fails = Tally(res, false)
 	r.addResults(res, repo, false)
 	want := strings.Join([]string{
-		"- :white_check_mark: [pass](https://hub.example.org/study/summary?id=pass) (1s) · validation passed",
-		"- :white_check_mark: [warn](https://hub.example.org/study/summary?id=warn) (1s) · validation: 2 warnings",
-		"- :white_check_mark: [fail](https://hub.example.org/study/summary?id=fail) (1s) · :x: validation: 1 error, 1 warning",
+		"- :white_check_mark: [pass](https://hub.example.org/study/summary?id=pass) (1s)",
+		"- :white_check_mark: [warn](https://hub.example.org/study/summary?id=warn) (1s)",
+		"- :white_check_mark: [fail](https://hub.example.org/study/summary?id=fail) (1s)",
 		"",
 	}, "\n")
 	if got := r.summary.String(); got != want {
@@ -137,9 +146,11 @@ func TestValidatedSummary(t *testing.T) {
 	if link := FirstStudyLink(r.summary.String()); link != "https://hub.example.org/study/summary?id=pass" {
 		t.Errorf("first link %q", link)
 	}
-	concl, title := Conclusion(r.ok, r.fails)
-	if concl, title = WithValidation(concl, title, r.invalid); concl != "success" || title != "Imported 3 of 3; 1 with validation errors" {
-		t.Errorf("conclusion %s %q", concl, title)
+	if concl, title := Conclusion(r.ok, r.fails); concl != "success" || title != "Imported 3 of 3" {
+		t.Errorf("import conclusion %s %q", concl, title)
+	}
+	if concl, title, _ := ValidationResult(r.order, r.validations); concl != "failure" || title != "1 of 3 with validation errors" {
+		t.Errorf("validation conclusion %s %q", concl, title)
 	}
 
 	text := ValidationText(r.order, r.validations, r.LogURL)
@@ -248,7 +259,7 @@ func TestWritePortalInfo(t *testing.T) {
 // TestLockReleasedBeforeValidation checks that a slow validation neither
 // holds the import lock nor loses its study files: the lock is released as
 // soon as the import is done, and the job then waits for the validation
-// before reporting and deleting the study.
+// before deleting the study.
 func TestLockReleasedBeforeValidation(t *testing.T) {
 	repo := t.TempDir()
 	dir := filepath.Join(repo, "public", "slowwarn")
@@ -283,8 +294,11 @@ func TestLockReleasedBeforeValidation(t *testing.T) {
 	if time.Since(start) < time.Second {
 		t.Errorf("conclude returned before the validation ended")
 	}
-	if !r.complete || !strings.Contains(r.summary.String(), "(1s) · validation: 1 warning") {
+	if !r.complete || !strings.Contains(r.summary.String(), "(1s)\n") {
 		t.Errorf("complete %v, summary %q", r.complete, r.summary.String())
+	}
+	if v := r.validations["public/slowwarn"]; v.Note() != "validation: 1 warning" {
+		t.Errorf("validation %+v", v)
 	}
 	if _, err := os.Stat(dir); !os.IsNotExist(err) {
 		t.Errorf("study not deleted after its validation: %v", err)

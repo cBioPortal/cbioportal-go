@@ -169,6 +169,22 @@ func TestStatusReporting(t *testing.T) {
 	if f.tokens != 1 {
 		t.Errorf("%d installation tokens, want 1 (reused)", f.tokens)
 	}
+
+	// Without an Environment there is no Deployment, and Finish posts even
+	// after the job was told to stop.
+	f.requests = nil
+	v := &Status{C: c, Repo: "o/r", SHA: "abc", CheckName: "Validation", LogURL: "https://logs"}
+	v.Start(ctx, "Validating...", "s", "")
+	stopped, cancel := context.WithCancel(ctx)
+	cancel()
+	v.Finish(stopped, "neutral", "Not validated", "final", "https://logs", "")
+	want = []string{
+		`POST /repos/o/r/check-runs Bearer inst-1 {"details_url":"https://logs","head_sha":"abc","name":"Validation","output":{"summary":"s","title":"Validating..."},"status":"in_progress"}`,
+		`PATCH /repos/o/r/check-runs/11 Bearer inst-1 {"conclusion":"neutral","details_url":"https://logs","output":{"summary":"final","title":"Not validated"},"status":"completed"}`,
+	}
+	if strings.Join(f.requests, "\n") != strings.Join(want, "\n") {
+		t.Errorf("requests:\n%s\nwant:\n%s", strings.Join(f.requests, "\n"), strings.Join(want, "\n"))
+	}
 }
 
 func TestNoApp(t *testing.T) {
