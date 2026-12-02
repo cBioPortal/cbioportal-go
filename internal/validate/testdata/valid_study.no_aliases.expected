@@ -1,0 +1,65 @@
+INFO: -: No gene aliases found; checking gene symbols without aliases
+
+INFO: meta_arm_cna.txt: Validation of meta file complete
+
+INFO: meta_binary.txt: Validation of meta file complete
+
+INFO: meta_clinical_patient.txt: Validation of meta file complete
+
+INFO: meta_clinical_sample.txt: Validation of meta file complete
+
+INFO: meta_cna.txt: Validation of meta file complete
+
+INFO: meta_expression.txt: Validation of meta file complete
+
+INFO: meta_log2_cna.txt: Validation of meta file complete
+
+INFO: meta_methylation.txt: Validation of meta file complete
+
+INFO: meta_study.txt: Validation of meta file complete
+INFO: meta_study.txt: Setting reference genome to human (GRCh37, hg19)
+
+INFO: meta_timeline.txt: Validation of meta file complete
+
+INFO: meta_treatment_ic50.txt: Validation of meta file complete
+
+INFO: meta_zscores.txt: Validation of meta file complete
+
+INFO: data_clinical_sample.txt: Validation of file complete
+INFO: data_clinical_sample.txt: Read 9 lines. Lines with warning: 0. Lines with error: 0
+
+INFO: case_lists/cases_cna.txt: Validation of meta file complete
+
+INFO: -: Validation of case list folder complete
+
+INFO: data_cna.txt: Validation of file complete
+INFO: data_cna.txt: Read 3 lines. Lines with warning: 0. Lines with error: 0
+
+INFO: data_clinical_patient.txt: Validation of file complete
+INFO: data_clinical_patient.txt: Read 8 lines. Lines with warning: 0. Lines with error: 0
+
+INFO: data_expression.txt: Validation of file complete
+INFO: data_expression.txt: Read 3 lines. Lines with warning: 0. Lines with error: 0
+
+INFO: data_zscores.txt: Validation of file complete
+INFO: data_zscores.txt: Read 3 lines. Lines with warning: 0. Lines with error: 0
+
+INFO: data_binary.txt: Validation of file complete
+INFO: data_binary.txt: Read 2 lines. Lines with warning: 0. Lines with error: 0
+
+INFO: data_arm_cna.txt: Validation of file complete
+INFO: data_arm_cna.txt: Read 2 lines. Lines with warning: 0. Lines with error: 0
+
+INFO: data_treatment_ic50.txt: Validation of file complete
+INFO: data_treatment_ic50.txt: Read 3 lines. Lines with warning: 0. Lines with error: 0
+
+INFO: data_log2_cna.txt: Validation of file complete
+INFO: data_log2_cna.txt: Read 2 lines. Lines with warning: 0. Lines with error: 0
+
+INFO: data_methylation.txt: Validation of file complete
+INFO: data_methylation.txt: Read 2 lines. Lines with warning: 0. Lines with error: 0
+
+INFO: data_timeline.txt: Validation of file complete
+INFO: data_timeline.txt: Read 3 lines. Lines with warning: 0. Lines with error: 0
+
+INFO: -: Validation complete

@@ -10,7 +10,7 @@ every row.
 
 It checks every file type `validateData.py` checks, and can write the
 same HTML report. The hub's pull request previews validate studies with it,
-and also run `validateData.py` to compare the two
+and can also run `validateData.py` to compare the two
 ([deployment.md](deployment.md#hubcbioportalorg)). This page lists the
 checks, how they are compared with `validateData.py`, and the few places
 where the two differ.
@@ -31,7 +31,7 @@ cbioportal-import validate -s datahub/public/acbc_mskcc_2015 -p portal-info
 | Option | What it does |
 |---|---|
 | `-s`, `--study-directory` | The study to check. |
-| `-p`, `--portal-info-dir` | A folder of portal information files: `info.json`, `cancer-types.json`, `genes.json`, `genesaliases.json`, `genesets.json`, `genesets_version.json` and `gene-panels.json`. These are the files `validateData.py -p` reads. The hub's import job writes them from the hub's API. |
+| `-p`, `--portal-info-dir` | A folder of portal information files: `info.json`, `cancer-types.json`, `genes.json`, `genesaliases.json`, `genesets.json`, `genesets_version.json` and `gene-panels.json`. These are the files `validateData.py -p` reads. The hub's import job writes them from the hub's API. A missing file turns off the checks that need it. The one exception is `genesaliases.json`: without it, genes are checked against `genes.json` alone, and the report starts with a note saying so. |
 | `-n`, `--no-portal-checks` | Skip the checks that need the portal's information, such as whether a gene is known. |
 | `-m`, `--strict-maf-checks` | Report the mutation file's allele and validation column problems as errors, not warnings (`validateData.py -m`). |
 | `--html-table` | Also write the report as an HTML page to this file (`validateData.py --html_table`). |
@@ -84,7 +84,7 @@ and value of a message behind a "See all values" link.
 | GSVA scores and p-values | Values in range, the same genes and samples in both files. | Yes |
 | GISTIC and MutSig files | Cytobands, peaks, genes and q-values. | Yes |
 | Cancer type files | Types, colors and parents. | Yes |
-| Resource files | Resource ids, types and links. | Yes |
+| Resource files | Resource ids, types and links. A resource's `CUSTOM_METADATA` contract is a JSON object with a `fields` list, and each field has a `key`, a known `type`, true-or-false flags and no unknown keys. The `METADATA` values of sample, patient and study resources are JSON objects, and carry only the keys their resource's contract declares. | Yes |
 
 ## How parity is checked
 
@@ -98,7 +98,9 @@ Two tools check this:
   validator prints the same lines with the same exit status, and writes
   the same HTML. To record a new expected output, run `validateData.py -s
   <study> -p portal-info` (with `--html_table <study>.expected.html`) from
-  `testdata`. The one exception is `python_crashes`, where
+  `testdata`, with Jinja2 3.1 installed, as in the image. cbioportal-core's
+  `requirements.txt` asks for Jinja2 2.11, which orders the report's files
+  differently. The one exception is `python_crashes`, where
   `validateData.py` stops with a Python error (see
   [Known differences](#known-differences)).
 - **`validator-parity`**. This command runs both validators on real
@@ -116,7 +118,7 @@ Two tools check this:
   download that commit and write the file:
 
   ```bash
-  ref=61438ff5cea71f361ad938cafe4b5bb86d604180   # validate.CoreRef
+  ref=e95442b807053a02ccdeeef18249a4de00d25f52   # validate.CoreRef
   mkdir cbioportal-core
   curl -fsSL https://codeload.github.com/cBioPortal/cbioportal-core/tar.gz/$ref \
     | tar -xz -C cbioportal-core --strip-components=1
@@ -133,7 +135,7 @@ ships. The validator's first output line says which commit it matches, as
 does `cbioportal-import --version`:
 
 ```
-cbioportal-import validate matches cbioportal-core validateData.py at 61438ff
+cbioportal-import validate matches cbioportal-core validateData.py at e95442b
 ```
 
 A unit test fails when the two commits differ. To move to a newer
@@ -167,6 +169,11 @@ cbioportal-core:
     a real number");
   - a segment file with extra columns (the Go validator ignores them);
   - a negative segment position on an unknown chromosome (the Go validator
-    reports the chromosome only).
+    reports the chromosome only);
+  - a resource line with a `METADATA` value but no `RESOURCE_ID` cell (the
+    Go validator checks the value and skips the contract check for it);
+  - a `CUSTOM_METADATA` field key that is a number, when that resource's
+    rows carry metadata (the Go validator leaves such keys out, since no
+    metadata key can match them).
 - `validateData.py` lists the extra genes of a CNA driver annotation file
   in a random order (a Python set); the Go validator sorts them.

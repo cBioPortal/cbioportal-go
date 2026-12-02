@@ -19,6 +19,7 @@ type Portal struct {
 	HugoEntrez     map[string][]int64        // upper-case symbol → Entrez ids
 	AliasEntrez    map[string][]int64
 	aliasText      map[string][]string // the alias ids written as text, "" for numbers
+	noAliases      bool                // genesaliases.json was missing, so AliasEntrez is empty
 	GeneSets       []string
 	GenesetVersion *string
 	genePanels     map[string]bool
@@ -100,6 +101,13 @@ func LoadPortalInfo(dir string) (*Portal, error) {
 	}
 	if p.AliasEntrez, p.aliasText, err = symbolMap("genesaliases", "alias"); err != nil {
 		return nil, err
+	}
+	// Without an aliases file, genes are checked against the genes alone,
+	// as when validateData.py reads a portal's API, which has no endpoint
+	// for aliases.
+	if p.HugoEntrez != nil && p.AliasEntrez == nil {
+		p.AliasEntrez, p.aliasText = map[string][]int64{}, map[string][]string{}
+		p.noAliases = true
 	}
 	var sets []struct {
 		ID string `json:"genesetId"`

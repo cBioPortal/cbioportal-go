@@ -32,6 +32,7 @@ func TestStudiesMatchValidateData(t *testing.T) {
 		{"clinical_header_count", 1},
 		{"clinical_varying_columns", 1},
 		{"broken_files", 1},
+		{"resource_contracts", 1},
 		// validateData.py stops with a traceback on this study (a
 		// Start_Position that is not a number), so its expected output is
 		// the Go validator's own: see "Known differences" in
@@ -65,6 +66,56 @@ func TestStudiesMatchValidateData(t *testing.T) {
 	}
 }
 
+// valid_study.no_aliases.expected is what validateData.py printed for
+// valid_study with portal information that has no genesaliases.json: it
+// checks genes against genes.json alone.
+func TestStudyWithoutAliasesFile(t *testing.T) {
+	dir := t.TempDir()
+	entries, err := os.ReadDir("testdata/portal-info")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, e := range entries {
+		if e.Name() == "genesaliases.json" {
+			continue
+		}
+		b, err := os.ReadFile(filepath.Join("testdata/portal-info", e.Name()))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(dir, e.Name()), b, 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	portal, err := LoadPortalInfo(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !portal.genesKnown() {
+		t.Fatal("genes are not checked without an aliases file")
+	}
+	want, err := os.ReadFile("testdata/valid_study.no_aliases.expected")
+	if err != nil {
+		t.Fatal(err)
+	}
+	wd, _ := os.Getwd()
+	t.Chdir(filepath.Join(wd, "testdata"))
+	var out bytes.Buffer
+	if _, err := Study(Options{StudyDir: "valid_study", Portal: portal}, &out); err != nil {
+		t.Fatal(err)
+	}
+	got, exp := lines(out.String()), lines(string(want))
+	if len(got) == 0 || got[0] != "INFO: -: No gene aliases found; checking gene symbols without aliases" {
+		t.Errorf("first line %q", got)
+	}
+	for _, l := range missing(exp, got) {
+		t.Errorf("missing: %s", l)
+	}
+	for _, l := range missing(got, exp) {
+		t.Errorf("unexpected: %s", l)
+	}
+}
+
 // <study>.expected.html is the HTML report validateData.py wrote for the
 // study (--html_table, with Jinja2 3.1); the Go report must be the same,
 // character for character.
@@ -73,7 +124,7 @@ func TestHTMLMatchesValidateData(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, study := range []string{"broken_files", "broken_matrix"} {
+	for _, study := range []string{"broken_files", "broken_matrix", "resource_contracts"} {
 		t.Run(study, func(t *testing.T) {
 			want, err := os.ReadFile(filepath.Join("testdata", study+".expected.html"))
 			if err != nil {

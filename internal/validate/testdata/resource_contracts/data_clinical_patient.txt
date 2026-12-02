@@ -1,0 +1,7 @@
+#Patient Identifier	Age
+#Patient	Age
+#STRING	NUMBER
+#1	1
+PATIENT_ID	AGE
+P1	50
+P2	60

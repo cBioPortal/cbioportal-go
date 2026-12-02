@@ -1,0 +1,3 @@
+PATIENT_ID	RESOURCE_ID	URL	METADATA
+P1	PATIENT_RES	https://example.org/p1	{"note": "n", "other": true}
+P2	PATIENT_RES	https://example.org/p2	

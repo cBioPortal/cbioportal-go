@@ -1,0 +1,2 @@
+RESOURCE_ID	URL	METADATA
+STUDY_RES	https://example.org/s	{"site": "x"}

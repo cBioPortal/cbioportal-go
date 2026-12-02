@@ -1,0 +1,55 @@
+INFO: meta_clinical_patient.txt: Validation of meta file complete
+
+INFO: meta_clinical_sample.txt: Validation of meta file complete
+
+INFO: meta_resource_definition.txt: Validation of meta file complete
+
+INFO: meta_resource_patient.txt: Validation of meta file complete
+
+INFO: meta_resource_sample.txt: Validation of meta file complete
+
+INFO: meta_resource_study.txt: Validation of meta file complete
+
+INFO: meta_study.txt: Validation of meta file complete
+INFO: meta_study.txt: Setting reference genome to human (GRCh37, hg19)
+
+INFO: data_clinical_sample.txt: Validation of file complete
+INFO: data_clinical_sample.txt: Read 8 lines. Lines with warning: 0. Lines with error: 0
+
+ERROR: data_resource_definition.txt: lines [3, 4]: column 4: CUSTOM_METADATA has no 'fields' key, so the portal will ignore it.; values encountered: ['field, version', '(empty object)']
+ERROR: data_resource_definition.txt: lines [5, 6]: column 4: CUSTOM_METADATA 'fields' must be a list.; values encountered: ['dict', 'NoneType']
+ERROR: data_resource_definition.txt: lines [7, 8, 9]: column 4: CUSTOM_METADATA must be a JSON object.; values encountered: ['[1, 2.5, "a'b", True, None, {'k': [1e+20, -0.0, 1e-07]}, 'éééééééééééééééééééééé', 'just text', '0']
+ERROR: data_resource_definition.txt: line 10: column 4: CUSTOM_METADATA field entry must be a JSON object.; values encountered: ['entry 1: stain', 'entry 2: 3', 'entry 3: None', '(1 more)']
+ERROR: data_resource_definition.txt: line 10: column 4: CUSTOM_METADATA field entry has no 'key', so it cannot be matched to any metadata column.; values encountered: ['entry 4', 'entry 5', 'entry 6']
+ERROR: data_resource_definition.txt: lines [10, 13]: column 4: CUSTOM_METADATA field 'type' must be one of number, string.; values encountered: ['None: '5'', '7: 'integer'', 'n: 'nan'']
+ERROR: data_resource_definition.txt: lines [10, 11]: column 4: CUSTOM_METADATA field 'filterable' must be true or false.; values encountered: ['7: 'false'', 'a: 'x'']
+ERROR: data_resource_definition.txt: lines [10, 13]: column 4: CUSTOM_METADATA field 'visibleByDefault' must be true or false.; values encountered: ['7: '1'', 'n: 'inf'']
+ERROR: data_resource_definition.txt: line 10: column 4: CUSTOM_METADATA field has keys that are not part of the contract format: description, filterable, key, label, type, visibleByDefault. Remove them.; value encountered: 'z: Zeta, renderAs'
+ERROR: data_resource_definition.txt: lines [11, 12]: column 4: Error processing CUSTOM_METADATA column.; values encountered: ['{"fields": [{"key": "a", "filterable": "x"}, {"key": "b", "type": ["string"]}, {"key": "c", "type": "bad"}]}', '{"fields": [{"key": ["x"]}, {"key": "y"}]}']
+ERROR: data_resource_definition.txt: lines [14, 15]: column 4: Invalid JSON in CUSTOM_METADATA column.; values encountered: ['{bad', '{"fields": []} x']
+INFO: data_resource_definition.txt: Validation of file complete
+INFO: data_resource_definition.txt: Read 17 lines. Lines with warning: 0. Lines with error: 13
+
+ERROR: data_resource_sample.txt: lines [4, 5]: column 5: METADATA must be a JSON object (key-value map), not an array or scalar; values encountered: ['["stain"]', '42']
+ERROR: data_resource_sample.txt: lines [6, 8]: column 5: METADATA value is not valid JSON; values encountered: ['{stain: bad}', '{"long": "ééééééééééééééééééééééééééééééxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx']
+ERROR: data_resource_sample.txt: line 2: METADATA carries keys that resource 'SLIDE' does not declare in CUSTOM_METADATA, so the portal would not show them. Declare them or remove them from the file.; value encountered: 'extra, later, slide_id'
+WARNING: data_resource_sample.txt: line 11: CUSTOM_METADATA for resource 'SLIDE' declares keys that no row carries, so those columns would always be empty.; value encountered: 'magnification, unused_col'
+INFO: data_resource_sample.txt: Validation of file complete
+INFO: data_resource_sample.txt: Read 11 lines. Lines with warning: 1. Lines with error: 5
+
+INFO: -: No directory named 'case_lists' found, so assuming no custom case lists.
+
+WARNING: data_clinical_patient.txt: Columns OS_MONTHS and/or OS_STATUS not found. Overall survival analysis feature will not be available for this study.
+WARNING: data_clinical_patient.txt: Columns DFS_MONTHS and/or DFS_STATUS not found. Disease free analysis feature will not be available for this study.
+INFO: data_clinical_patient.txt: Validation of file complete
+INFO: data_clinical_patient.txt: Read 7 lines. Lines with warning: 0. Lines with error: 0
+
+ERROR: data_resource_patient.txt: line 2: METADATA carries keys that resource 'PATIENT_RES' does not declare in CUSTOM_METADATA, so the portal would not show them. Declare them or remove them from the file.; value encountered: 'other'
+INFO: data_resource_patient.txt: Validation of file complete
+INFO: data_resource_patient.txt: Read 3 lines. Lines with warning: 0. Lines with error: 1
+
+WARNING: data_resource_study.txt: line 2: CUSTOM_METADATA for resource 'STUDY_RES' declares keys that no row carries, so those columns would always be empty.; value encountered: 'rank'
+INFO: data_resource_study.txt: Validation of file complete
+INFO: data_resource_study.txt: Read 2 lines. Lines with warning: 1. Lines with error: 0
+
+INFO: -: Validation complete

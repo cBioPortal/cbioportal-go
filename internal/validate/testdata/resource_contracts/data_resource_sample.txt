@@ -1,0 +1,11 @@
+SAMPLE_ID	PATIENT_ID	RESOURCE_ID	URL	METADATA
+S1	P1	SLIDE	https://example.org/1	{"stain": "H&E", "slide_id": "SL-1"}
+S2	P1	SLIDE	https://example.org/2	{"stain": "IHC", "slide_id": "SL-2", "extra": 1, "stain": "x"}
+S3	P2	SLIDE	https://example.org/3	["stain"]
+S1	P1	SLIDE	https://example.org/4	42
+S2	P1	SLIDE	https://example.org/5	{stain: bad}
+S3	P2	SLIDE	https://example.org/6	NA
+S1	P1	SLIDE	https://example.org/7	{"long": "ééééééééééééééééééééééééééééééxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+S2	P1	NO_FIELDS	https://example.org/8	{"q": 1}
+S3	P2	UNHASHABLE_TYPE	https://example.org/9	{"a": 1}
+S1	P1	SLIDE	https://example.org/10	{"later": NaN}

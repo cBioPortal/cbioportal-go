@@ -1,0 +1,17 @@
+RESOURCE_ID	DISPLAY_NAME	RESOURCE_TYPE	CUSTOM_METADATA
+SLIDE	Slide	SAMPLE	{"version": 1, "fields": [{"key": "stain", "type": "string", "label": "Stain", "filterable": true}, {"key": "magnification", "type": "number"}, {"key": "unused_col"}]}
+NO_FIELDS	No fields	SAMPLE	{"version": 1, "field": []}
+EMPTY	Empty	SAMPLE	 {} 
+NOT_LIST	Not list	SAMPLE	{"fields": {"key": "x"}}
+NULL_FIELDS	Null fields	SAMPLE	{"fields": null}
+ARRAY	Array	SAMPLE	[1, 2.5, "a'b", true, null, {"k": [1e20, -0.0, 1E-7]}, "ééééééééééééééééééééééééééééééxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"]
+TEXT	Text	SAMPLE	"just text"
+NUMBER	Number	SAMPLE	-0
+ENTRIES	Entries	SAMPLE	{"fields": ["stain", 3, null, {"label": "L"}, {"key": ""}, {"key": null, "type": 5}, {"key": 7, "type": "integer", "filterable": "false", "visibleByDefault": 1}, {"key": "z", "renderAs": "badge", "Zeta": 1, "type": "number"}, {"key": "w", "type": null, "filterable": false}, [1, {"a": "ééééééééééééééééééééééééééééééxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"}]]}
+UNHASHABLE_TYPE	Unhashable type	SAMPLE	{"fields": [{"key": "a", "filterable": "x"}, {"key": "b", "type": ["string"]}, {"key": "c", "type": "bad"}]}
+UNHASHABLE_KEY	Unhashable key	SAMPLE	{"fields": [{"key": ["x"]}, {"key": "y"}]}
+NAN	NaN	SAMPLE	{"fields": [{"key": "n", "type": NaN, "visibleByDefault": Infinity}]}
+BAD_JSON	Bad JSON	SAMPLE	{bad
+TRAILING	Trailing	SAMPLE	{"fields": []} x
+PATIENT_RES	Patient resource	PATIENT	{"fields": [{"key": "note"}]}
+STUDY_RES	Study resource	STUDY	{"fields": [{"key": "site"}, {"key": "rank"}]}

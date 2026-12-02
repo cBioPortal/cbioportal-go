@@ -53,6 +53,9 @@ type validator struct {
 	// resourceDefs maps a resource id to the type of each definition of
 	// it, from the resource definition file.
 	resourceDefs map[string][]string
+	// resourceContracts maps a resource id to the metadata keys its
+	// CUSTOM_METADATA contract declares, from the resource definition file.
+	resourceContracts map[string]map[string]bool
 	// The header and gene sets of the first GSVA file, which the other
 	// must match.
 	gsvaHeader   []string
@@ -345,6 +348,9 @@ func shortNames(files []dataFile) string {
 // study is validate_study.
 func (v *validator) study() error {
 	p := v.portal
+	if p.noAliases {
+		v.log.info(at{}, "No gene aliases found; checking gene symbols without aliases")
+	}
 	if p.CancerTypes == nil {
 		v.log.warning(at{}, "Skipping validations relating to cancer types defined in the portal")
 	}
@@ -424,6 +430,7 @@ func (v *validator) study() error {
 				v.validate(f.check)
 				if d, ok := f.check.(*resourceDefinitions); ok {
 					v.resourceDefs = d.types
+					v.resourceContracts = d.contracts
 				}
 			}
 		}

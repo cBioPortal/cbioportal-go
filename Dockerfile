@@ -60,7 +60,7 @@ RUN --mount=type=cache,target=/root/.cache/go-build \
 # cBioPortal/cbioportal-core's main branch and check that its
 # requirements.txt needs nothing the Python packages below lack.
 FROM alpine:${ALPINE_VERSION} AS validator
-ARG CBIOPORTAL_CORE_REF=61438ff5cea71f361ad938cafe4b5bb86d604180
+ARG CBIOPORTAL_CORE_REF=e95442b807053a02ccdeeef18249a4de00d25f52
 RUN apk add --no-cache python3 py3-requests py3-yaml py3-jinja2 py3-pip curl
 RUN mkdir -p /opt/cbioportal-core \
  && curl -fsSL "https://codeload.github.com/cBioPortal/cbioportal-core/tar.gz/${CBIOPORTAL_CORE_REF}" \
