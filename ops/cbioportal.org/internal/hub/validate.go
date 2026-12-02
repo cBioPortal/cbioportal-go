@@ -18,18 +18,20 @@ import (
 	"time"
 )
 
-// cbioportal-core's validateData.py checks each study before it is
-// imported. It reads the portal's reference data (cancer types, genes, gene
-// sets, gene panels) from a portal-info directory that WritePortalInfo
-// fills from the hub's API once per job.
+// Each study is checked as it is imported, by the Go validator
+// (cbioportal-import validate) or by cbioportal-core's validateData.py.
+// Both read the portal's reference data (cancer types, genes, gene sets,
+// gene panels) from a portal-info directory that WritePortalInfo fills from
+// the hub's API once per job, and print the same messages.
 
 // Validation is the outcome of validating one study.
 type Validation struct {
-	// Exit is validateData.py's exit status: 0 valid, 1 errors,
+	// Exit is the validator's exit status: 0 valid, 1 errors,
 	// 3 warnings only (2, "not performed", is reported as Err).
 	Exit     int
 	Errors   []string // the ERROR and CRITICAL lines
 	Warnings []string // the WARNING lines
+	Output   []string // every line the validator printed
 	Err      error    // the validator could not run
 }
 
@@ -67,24 +69,38 @@ func plural(n int, word string) string {
 	return fmt.Sprintf("%d %ss", n, word)
 }
 
-// Validator runs validateData.py on study directories.
+// Validator runs a validator on study directories.
 type Validator struct {
-	Python  string // the interpreter, e.g. python3
-	Script  string // validateData.py
-	InfoDir string // the portal-info directory (validateData.py -p)
+	Name    string   // in messages, e.g. "validateData.py"
+	Command []string // the command before its -s and -p options
+	InfoDir string   // the portal-info directory (-p)
 	Timeout time.Duration
-	Logf    func(format string, args ...any)
+	// Quiet leaves the output out of the job's log, for a run that is
+	// only compared with another.
+	Quiet bool
+	Logf  func(format string, args ...any)
+}
+
+// GoValidator is the Go validator, the importer's validate command.
+func GoValidator(importer, info string, timeout time.Duration, logf func(string, ...any)) *Validator {
+	return &Validator{Name: "the Go validator", Command: []string{importer, "validate"}, InfoDir: info, Timeout: timeout, Logf: logf}
+}
+
+// PythonValidator is cbioportal-core's validateData.py.
+func PythonValidator(python, script, info string, timeout time.Duration, logf func(string, ...any)) *Validator {
+	return &Validator{Name: "validateData.py", Command: []string{python, script}, InfoDir: info, Timeout: timeout, Logf: logf}
 }
 
 // Validate validates one study directory. The validator's full output goes
-// to the job's log.
+// to the job's log, unless Quiet.
 func (v *Validator) Validate(ctx context.Context, dir string) Validation {
 	if v.Timeout > 0 {
 		var cancel context.CancelFunc
 		ctx, cancel = context.WithTimeout(ctx, v.Timeout)
 		defer cancel()
 	}
-	cmd := exec.CommandContext(ctx, v.Python, v.Script, "-s", dir, "-p", v.InfoDir)
+	args := append(append([]string{}, v.Command[1:]...), "-s", dir, "-p", v.InfoDir)
+	cmd := exec.CommandContext(ctx, v.Command[0], args...)
 	var out bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &out, &out
 	cmd.WaitDelay = 10 * time.Second
@@ -92,8 +108,11 @@ func (v *Validator) Validate(ctx context.Context, dir string) Validation {
 	err := cmd.Run()
 	res := ParseValidation(out.String())
 	for line := range strings.SplitSeq(strings.TrimRight(out.String(), "\n"), "\n") {
-		if line != "" {
-			v.Logf("  validate: %s", line)
+		if line = strings.TrimRight(line, "\r"); line != "" {
+			res.Output = append(res.Output, line)
+			if !v.Quiet {
+				v.Logf("  validate: %s", line)
+			}
 		}
 	}
 	var exit *exec.ExitError
@@ -103,19 +122,63 @@ func (v *Validator) Validate(ctx context.Context, dir string) Validation {
 	case errors.As(err, &exit) && (exit.ExitCode() == 1 || exit.ExitCode() == 3):
 		res.Exit = exit.ExitCode()
 	case errors.As(err, &exit):
-		res.Err = fmt.Errorf("validateData.py exited with status %d", exit.ExitCode())
+		res.Err = fmt.Errorf("%s exited with status %d", v.Name, exit.ExitCode())
 	default:
 		res.Err = err
 	}
 	if ctx.Err() != nil {
-		res.Err = fmt.Errorf("validateData.py: %w", ctx.Err())
+		res.Err = fmt.Errorf("%s: %w", v.Name, ctx.Err())
 	}
-	if res.Err != nil {
+	switch {
+	case v.Quiet:
+	case res.Err != nil:
 		v.Logf("  validation not performed: %v", res.Err)
-	} else {
+	default:
 		v.Logf("  validated in %.0fs: %s", time.Since(start).Seconds(), counts(len(res.Errors), len(res.Warnings)))
 	}
 	return res
+}
+
+// Compare is the one-line verdict of a comparison run of validateData.py
+// (python) against the Go validator's result (goRes), with the lines only
+// one of them printed. The Go validator's version line is left out.
+func Compare(goRes, python Validation) (verdict string, goOnly, pythonOnly []string) {
+	if python.Err != nil {
+		if errors.Is(python.Err, context.DeadlineExceeded) {
+			return "python timed out", nil, nil
+		}
+		return fmt.Sprintf("python not compared: %v", python.Err), nil, nil
+	}
+	if goRes.Err != nil {
+		return "python not compared: the Go validator did not finish", nil, nil
+	}
+	count := map[string]int{}
+	for _, l := range goRes.Output {
+		if !strings.HasPrefix(l, "cbioportal-import validate ") {
+			count[l]++
+		}
+	}
+	for _, l := range python.Output {
+		if count[l] > 0 {
+			count[l]--
+		} else {
+			pythonOnly = append(pythonOnly, l)
+		}
+	}
+	for _, l := range goRes.Output {
+		if count[l] > 0 {
+			count[l]--
+			goOnly = append(goOnly, l)
+		}
+	}
+	if len(goOnly)+len(pythonOnly) == 0 && python.Exit == goRes.Exit {
+		return "python agrees", nil, nil
+	}
+	verdict = fmt.Sprintf("python differs: %d lines", len(goOnly)+len(pythonOnly))
+	if python.Exit != goRes.Exit {
+		verdict += fmt.Sprintf(", exit status %d instead of %d", python.Exit, goRes.Exit)
+	}
+	return verdict + " (see the lines below)", goOnly, pythonOnly
 }
 
 // ParseValidation collects the error and warning messages of

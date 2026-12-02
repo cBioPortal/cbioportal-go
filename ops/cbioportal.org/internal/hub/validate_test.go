@@ -42,7 +42,7 @@ func newFakeValidator(t *testing.T) *Validator {
 	if err := os.WriteFile(script, []byte(fakeValidator), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	return &Validator{Python: "/bin/sh", Script: script, InfoDir: "/info", Logf: t.Logf}
+	return PythonValidator("/bin/sh", script, "/info", 0, t.Logf)
 }
 
 func TestValidate(t *testing.T) {
@@ -70,7 +70,7 @@ func TestValidate(t *testing.T) {
 	if res := v.Validate(context.Background(), "/w/public/slow"); res.Err == nil || res.Failed() {
 		t.Errorf("timeout: %+v", res)
 	}
-	v.Python = "/nonexistent/python3"
+	v.Command[0] = "/nonexistent/python3"
 	if res := v.Validate(context.Background(), "/w/public/pass"); res.Err == nil {
 		t.Errorf("missing interpreter: %+v", res)
 	}
@@ -302,5 +302,63 @@ func TestLockReleasedBeforeValidation(t *testing.T) {
 	}
 	if _, err := os.Stat(dir); !os.IsNotExist(err) {
 		t.Errorf("study not deleted after its validation: %v", err)
+	}
+}
+
+func TestCompare(t *testing.T) {
+	goRes := Validation{Exit: 3, Output: []string{
+		"cbioportal-import validate matches cbioportal-core validateData.py at 61438ff",
+		"WARNING: a", "INFO: b", "Validation of data succeeded with warnings.",
+	}}
+	same := Validation{Exit: 3, Output: []string{"WARNING: a", "INFO: b", "Validation of data succeeded with warnings."}}
+	if v, g, p := Compare(goRes, same); v != "python agrees" || g != nil || p != nil {
+		t.Errorf("same: %q %q %q", v, g, p)
+	}
+	other := Validation{Exit: 1, Output: []string{"WARNING: a", "ERROR: c", "Validation of data failed."}}
+	v, g, p := Compare(goRes, other)
+	if v != "python differs: 4 lines, exit status 1 instead of 3 (see the lines below)" ||
+		strings.Join(g, "|") != "INFO: b|Validation of data succeeded with warnings." ||
+		strings.Join(p, "|") != "ERROR: c|Validation of data failed." {
+		t.Errorf("other: %q %q %q", v, g, p)
+	}
+	timedOut := Validation{Err: fmt.Errorf("validateData.py: %w", context.DeadlineExceeded)}
+	if v, _, _ := Compare(goRes, timedOut); v != "python timed out" {
+		t.Errorf("timeout: %q", v)
+	}
+	if v, _, _ := Compare(Validation{Err: errors.New("x")}, same); !strings.HasPrefix(v, "python not compared") {
+		t.Errorf("go failed: %q", v)
+	}
+}
+
+// TestComparisonRun checks that a comparison run does not change the
+// validation's result, and that the study is deleted only after both runs.
+func TestComparisonRun(t *testing.T) {
+	repo := t.TempDir()
+	dir := filepath.Join(repo, "public", "slowwarn")
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	os.WriteFile(filepath.Join(dir, "meta_study.txt"), nil, 0o644)
+	compareScript := filepath.Join(t.TempDir(), "validateData.py")
+	os.WriteFile(compareScript, []byte("sleep 2; test -f \"$2/meta_study.txt\" || exit 2\necho 'ERROR: data_x.txt: something'; exit 1\n"), 0o644)
+	cmp := PythonValidator("/bin/sh", compareScript, "/info", time.Minute, t.Logf)
+	cmp.Quiet = true
+	r := &run{Settings: &Settings{LogURL: "https://logs"}, ctx: context.Background(),
+		validator: newFakeValidator(t), compare: cmp, validations: map[string]Validation{}}
+	r.validate(context.Background(), "public/slowwarn", dir)
+	r.studyDone(dir)
+	r.waitValidations()
+	if v := r.validations["public/slowwarn"]; v.Failed() || v.Note() != "validation: 1 warning" {
+		t.Errorf("the comparison changed the result: %+v", v)
+	}
+	if _, err := os.Stat(dir); err != nil {
+		t.Errorf("study deleted while python still runs: %v", err)
+	}
+	r.logComparisons()
+	if _, err := os.Stat(dir); !os.IsNotExist(err) {
+		t.Errorf("study not deleted after the comparison: %v", err)
+	}
+	if r.comparing != nil {
+		t.Errorf("comparisons left: %d", len(r.comparing))
 	}
 }

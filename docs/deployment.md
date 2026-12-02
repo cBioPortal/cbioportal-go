@@ -47,14 +47,14 @@ What is inside:
 | Path | Contents |
 |---|---|
 | `/usr/local/bin/cbioportal-api` | the API server (the default command) |
-| `/usr/local/bin/cbioportal-import` | the importer |
+| `/usr/local/bin/cbioportal-import` | the importer, and the Go study validator (`cbioportal-import validate`, see [validator.md](validator.md)) |
 | `/usr/local/bin/cbioportal-ops` | the cBioPortal team's jobs: PR previews and the hub ([ops/cbioportal.org](../ops/cbioportal.org/)) |
 | `/usr/local/bin/cbioportal-rewrite-test` | tools for the move from Java cBioPortal, such as the production mirror ([rewrite/](../rewrite/)) |
 | `/app/frontend` | the built frontend |
 | `/app/deploy` | deployment scripts, which the cluster's jobs run |
-| `/opt/cbioportal-core` | cbioportal-core's study validator (`scripts/importer/validateData.py`) and Python 3, for the hub's import job |
+| `/opt/cbioportal-core` | cbioportal-core's study validator (`scripts/importer/validateData.py`) and Python 3, which the hub's import job compares the Go validator with |
 
-The validator is copied from a fixed cbioportal-core commit, the
+validateData.py is copied from a fixed cbioportal-core commit, the
 `CBIOPORTAL_CORE_REF` build argument in the Dockerfile (its commit is also in
 `/opt/cbioportal-core/REF`). To update it, change that commit to a newer one
 on cbioportal-core's `main` and check that cbioportal-core's
@@ -432,15 +432,22 @@ The job:
 
 1. Checks out the studies the pull request changes.
 2. Imports them into the preview, as `cbioportal-import import-study` does.
-   As each study is imported, the job also starts checking it with
-   cbioportal-core's validator (`validateData.py`). The check runs in the
-   background, so it does not slow the import down.
+   As each study is imported, the job also starts checking it with the Go
+   validator, `cbioportal-import validate` ([validator.md](validator.md)).
+   It prints the same messages as cbioportal-core's `validateData.py`, the
+   version in the image. The check runs in the background, so it does not
+   slow the import down.
 3. When the import is done, it completes the "Hub preview import" check
    and the Deployment on the pull request. The Deployment links to the
    preview, which can be looked at from then on.
-4. It waits for the validator to finish, up to an hour per study, and
-   completes the "Hub preview validation" check. A study with large data
-   files can take the validator half an hour.
+4. It waits for the validator to finish, up to an hour per study (most
+   studies take seconds), and completes the "Hub preview validation"
+   check. Its summary says which validator was used.
+5. To compare the two validators, it also runs `validateData.py` on each
+   study, for up to 15 minutes. This never changes the check. For each
+   study the job's log has a line `compare <study>: python agrees`, or
+   `python differs` followed by the lines only one of them printed, or
+   `python timed out`.
 
 **Validation.** The validator compares each study with the hub's reference
 data: cancer types, genes, gene sets and gene panels. The job reads these

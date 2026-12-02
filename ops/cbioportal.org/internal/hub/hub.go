@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"net/http"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"slices"
 	"strconv"
@@ -22,6 +23,7 @@ import (
 	ch "github.com/cbioportal/cbioportal-go/internal/clickhouse"
 	"github.com/cbioportal/cbioportal-go/internal/datahub"
 	"github.com/cbioportal/cbioportal-go/internal/studyimport"
+	"github.com/cbioportal/cbioportal-go/internal/validate"
 	"github.com/cbioportal/cbioportal-go/ops/cbioportal.org/internal/github"
 	"github.com/cbioportal/cbioportal-go/ops/cbioportal.org/internal/job"
 	"github.com/cbioportal/cbioportal-go/ops/cbioportal.org/internal/preview"
@@ -30,8 +32,12 @@ import (
 // DatahubRepo is the GitHub repository of datahub.
 const DatahubRepo = "cBioPortal/datahub"
 
-// DefaultValidator is where the image keeps cbioportal-core's validator.
-const DefaultValidator = "/opt/cbioportal-core/scripts/importer/validateData.py"
+// DefaultPythonValidator is where the image keeps cbioportal-core's
+// validateData.py.
+const DefaultPythonValidator = "/opt/cbioportal-core/scripts/importer/validateData.py"
+
+// GoValidatorSetting is the VALIDATOR value that selects the Go validator.
+const GoValidatorSetting = "go"
 
 // Default names of the pull request previews.
 const (
@@ -62,13 +68,21 @@ type Settings struct {
 	Owner         string // the lock holder's name (default: pr-<N>-<sha>-<host>-<pid>)
 	DatahubGit    string
 
-	// Validation with cbioportal-core's validateData.py: Validator is the
-	// script ("" skips validation), Python its interpreter, HubAPI the API
-	// the portal information is read from.
+	// Validation: Validator is "go" for the Go validator (the importer's
+	// validate command, Importer), the path of a validateData.py, or ""
+	// to skip validation. Python is validateData.py's interpreter, HubAPI
+	// the API the portal information is read from.
 	Validator       string
+	Importer        string
 	Python          string
 	HubAPI          string
 	ValidateTimeout time.Duration
+	// Compare, with the Go validator, also runs PythonValidator on each
+	// study, bounded by CompareTimeout, and logs whether it agrees. It
+	// never changes the validation's result.
+	Compare         bool
+	PythonValidator string
+	CompareTimeout  time.Duration
 }
 
 // SettingsFromEnv reads the Settings.
@@ -93,12 +107,18 @@ func SettingsFromEnv() (*Settings, error) {
 	}
 	s.LogURL = cli.EnvOr("LOG_URL", s.Base)
 	s.HubAPI = cli.EnvOr("HUB_API", cli.EnvOr("HUB_BASE", DefaultHubBase))
-	s.Validator = cli.EnvOr("VALIDATOR", DefaultValidator)
+	s.Validator = cli.EnvOr("VALIDATOR", GoValidatorSetting)
 	if s.Validator == "off" {
 		s.Validator = ""
 	}
+	s.Importer = cli.EnvOr("IMPORTER", "cbioportal-import")
 	s.Python = cli.EnvOr("PYTHON", "python3")
 	if s.ValidateTimeout, err = job.EnvSeconds("VALIDATE_TIMEOUT", time.Hour); err != nil {
+		return nil, err
+	}
+	s.Compare = cli.EnvOr("VALIDATE_COMPARE", "true") == "true"
+	s.PythonValidator = cli.EnvOr("PYTHON_VALIDATOR", DefaultPythonValidator)
+	if s.CompareTimeout, err = job.EnvSeconds("VALIDATE_COMPARE_TIMEOUT", 15*time.Minute); err != nil {
 		return nil, err
 	}
 	if s.LockWait, err = job.EnvSeconds("LOCK_WAIT", 2*time.Hour); err != nil {
@@ -143,12 +163,18 @@ type run struct {
 	unlock func()
 
 	validator *Validator
+	// compare is validateData.py, run next to the Go validator to compare
+	// their output; nil when not comparing.
+	compare *Validator
+	// validatedBy names the validator in the validation check's summary.
+	validatedBy string
 	// vstatus is the validation's own Check Run, so the import's check
 	// completes as soon as the preview is ready.
 	vstatus     *github.Status
 	validations map[string]Validation // by study directory, relative to the checkout
 	order       []string              // validated study directories, in order
 	running     []*runningValidation  // started, not yet collected
+	comparing   []*runningValidation  // collected, comparison not yet logged
 	// byDir holds the validations whose study is still importing. The
 	// import starts and ends studies concurrently, so byDirMu guards it.
 	byDir   map[string]*runningValidation
@@ -369,7 +395,14 @@ func (r *run) setupValidation(ctx context.Context, co *datahub.Checkout, files [
 	if r.Validator == "" {
 		return
 	}
-	if _, err := os.Stat(r.Validator); err != nil {
+	useGo := r.Validator == GoValidatorSetting
+	if useGo {
+		if _, err := exec.LookPath(r.Importer); err != nil {
+			job.Logf("not validating: %v", err)
+			r.summary.Add("- :heavy_minus_sign: studies not validated: the Go validator (%s) is not installed", r.Importer)
+			return
+		}
+	} else if _, err := os.Stat(r.Validator); err != nil {
 		job.Logf("not validating: %v", err)
 		r.summary.Add("- :heavy_minus_sign: studies not validated: validateData.py is not installed")
 		return
@@ -394,21 +427,44 @@ func (r *run) setupValidation(ctx context.Context, co *datahub.Checkout, files [
 		r.summary.Add("- :heavy_minus_sign: studies not validated: could not read the hub's portal information (see logs)")
 		return
 	}
-	r.validator = &Validator{Python: r.Python, Script: r.Validator, InfoDir: info, Timeout: r.ValidateTimeout, Logf: job.Logf}
+	r.setValidators(info)
 	r.validations = map[string]Validation{}
 	r.vstatus = &github.Status{C: r.gh, Repo: DatahubRepo, SHA: r.HeadSHA, CheckName: ValidationCheck, LogURL: r.LogURL, Logf: job.Logf}
-	r.vstatus.Start(ctx, "Validating studies...", fmt.Sprintf("Each study is checked with cbioportal-core's validator as it is imported. [Logs](%s)", r.LogURL), "")
+	r.vstatus.Start(ctx, "Validating studies...", fmt.Sprintf("%s Each study is checked as it is imported. [Logs](%s)", r.validatedBy, r.LogURL), "")
+}
+
+// setValidators picks the validator, and with the Go validator the
+// validateData.py to compare it with, for the portal information in info.
+func (r *run) setValidators(info string) {
+	if r.Validator != GoValidatorSetting {
+		r.validator = PythonValidator(r.Python, r.Validator, info, r.ValidateTimeout, job.Logf)
+		r.validatedBy = "Validated with cbioportal-core's validateData.py."
+		return
+	}
+	r.validator = GoValidator(r.Importer, info, r.ValidateTimeout, job.Logf)
+	r.validatedBy = fmt.Sprintf("Validated with the Go validator (%s).", validate.Matches())
+	if !r.Compare {
+		return
+	}
+	if _, err := os.Stat(r.PythonValidator); err != nil {
+		job.Logf("not comparing with validateData.py: %v", err)
+		return
+	}
+	r.compare = PythonValidator(r.Python, r.PythonValidator, info, r.CompareTimeout, job.Logf)
+	r.compare.Quiet = true
 }
 
 // ValidationCheck is the name of the validation's Check Run.
 const ValidationCheck = "Hub preview validation"
 
-// runningValidation is a study's validation in the background. Its
-// directory is deleted once both the validation and the study's import
-// are done with it.
+// runningValidation is a study's validation in the background, and its
+// comparison run. Its directory is deleted once the validation, the
+// comparison and the study's import are done with it.
 type runningValidation struct {
 	name, dir string
 	done      chan Validation
+	compared  chan Validation // nil without a comparison
+	result    Validation      // the validation's, once collected
 	users     atomic.Int32
 }
 
@@ -430,6 +486,10 @@ func (r *run) validate(ctx context.Context, name, dir string) {
 	}
 	v := &runningValidation{name: name, dir: dir, done: make(chan Validation, 1)}
 	v.users.Store(2)
+	if r.compare != nil {
+		v.compared = make(chan Validation, 1)
+		v.users.Add(1)
+	}
 	r.byDirMu.Lock()
 	defer r.byDirMu.Unlock()
 	if r.byDir == nil {
@@ -442,6 +502,13 @@ func (r *run) validate(ctx context.Context, name, dir string) {
 		v.release()
 		v.done <- res
 	}()
+	if v.compared != nil {
+		go func() {
+			res := r.compare.Validate(ctx, dir)
+			v.release()
+			v.compared <- res
+		}()
+	}
 }
 
 // studyDone is the import's end with a study directory: it is deleted, or
@@ -462,11 +529,40 @@ func (r *run) studyDone(dir string) {
 // ValidateTimeout) and collects their results.
 func (r *run) waitValidations() {
 	for _, v := range r.running {
-		res := <-v.done
-		r.validations[v.name] = res
+		v.result = <-v.done
+		r.validations[v.name] = v.result
 		r.order = append(r.order, v.name)
+		if v.compared != nil {
+			r.comparing = append(r.comparing, v)
+		}
 	}
 	r.running = nil
+}
+
+// logComparisons waits for the comparison runs (each bounded by
+// CompareTimeout) and logs, per study, whether validateData.py agrees with
+// the Go validator, with the lines only one of them printed.
+func (r *run) logComparisons() {
+	for _, v := range r.comparing {
+		verdict, goOnly, pythonOnly := Compare(v.result, <-v.compared)
+		job.Logf("compare %s: %s", v.name, verdict)
+		logLines("  go only: ", goOnly)
+		logLines("  python only: ", pythonOnly)
+	}
+	r.comparing = nil
+}
+
+// maxCompareLines caps the differing lines logged per study and side.
+const maxCompareLines = 200
+
+func logLines(prefix string, lines []string) {
+	for i, l := range lines {
+		if i == maxCompareLines {
+			job.Logf("%s... %d more", prefix, len(lines)-i)
+			return
+		}
+		job.Logf("%s%s", prefix, l)
+	}
 }
 
 // finishValidation waits for the validations and completes their Check
@@ -477,12 +573,12 @@ func (r *run) finishValidation() {
 		job.Logf("waiting for %d validation(s)", len(r.running))
 	}
 	r.waitValidations()
-	if r.vstatus == nil {
-		return
+	if r.vstatus != nil {
+		conclusion, title, summary := ValidationResult(r.order, r.validations)
+		r.vstatus.Text = ValidationText(r.order, r.validations, r.LogURL)
+		r.vstatus.Finish(r.ctx, conclusion, title, fmt.Sprintf("%s\n\n%s\n[Import logs](%s)", r.validatedBy, summary, r.LogURL), r.LogURL, "")
 	}
-	conclusion, title, summary := ValidationResult(r.order, r.validations)
-	r.vstatus.Text = ValidationText(r.order, r.validations, r.LogURL)
-	r.vstatus.Finish(r.ctx, conclusion, title, summary+fmt.Sprintf("\n[Import logs](%s)", r.LogURL), r.LogURL, "")
+	r.logComparisons()
 }
 
 // ValidationResult is the validation Check Run's conclusion, title and

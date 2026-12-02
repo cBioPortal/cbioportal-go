@@ -70,9 +70,13 @@ import succeeded.
 | `WORKDIR` | `/tmp/hub-import` | scratch space for the checkout |
 | `LOG_URL` | `HUB_PR_BASE` | link to the job's logs |
 | `HUB_API` | `HUB_BASE` | the API the validator's reference data (cancer types, genes, gene panels) is read from |
-| `VALIDATOR` | `/opt/cbioportal-core/scripts/importer/validateData.py` | cbioportal-core's validator; `off` imports without validating |
-| `PYTHON` | `python3` | the validator's Python |
+| `VALIDATOR` | `go` | `go` for the Go validator (`cbioportal-import validate`); the path of a `validateData.py` to use that instead; `off` imports without validating |
+| `IMPORTER` | `cbioportal-import` | the importer, whose `validate` command is the Go validator |
 | `VALIDATE_TIMEOUT` | 3600 | seconds one study's validation may take |
+| `VALIDATE_COMPARE` | `true` | with the Go validator, also run `validateData.py` on each study and log whether it agrees; it never changes the result |
+| `PYTHON_VALIDATOR` | `/opt/cbioportal-core/scripts/importer/validateData.py` | the `validateData.py` compared with |
+| `VALIDATE_COMPARE_TIMEOUT` | 900 | seconds the comparison run of one study may take |
+| `PYTHON` | `python3` | `validateData.py`'s Python |
 
 Each study is validated in the background, starting when it is imported.
 When the import is done, the job releases the import lock and completes the
@@ -81,7 +85,9 @@ Studies are imported whatever the validator finds. The job then waits for
 the validations and completes the "Hub preview validation" check, which
 fails when a study has validation errors. Its summary gives each study's
 error and warning counts, and its text lists the messages (see
-[docs/deployment.md](../../docs/deployment.md#hubcbioportalorg)).
+[docs/deployment.md](../../docs/deployment.md#hubcbioportalorg)). Last, the
+job waits for the comparison runs of `validateData.py` and logs one
+`compare <study>:` line each.
 
 A `hub-preview: pr-studies-plus-hub` line in the pull request description
 starts the preview from a copy of the hub; the default, `hub-preview:

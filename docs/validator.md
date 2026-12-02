@@ -9,8 +9,11 @@ study, because its check for repeated generic assay ids gets slower with
 every row.
 
 It checks every file type `validateData.py` checks, and can write the
-same HTML report. This page lists the checks, how they are compared with
-`validateData.py`, and the few places where the two differ.
+same HTML report. The hub's pull request previews validate studies with it,
+and also run `validateData.py` to compare the two
+([deployment.md](deployment.md#hubcbioportalorg)). This page lists the
+checks, how they are compared with `validateData.py`, and the few places
+where the two differ.
 
 - [Running it](#running-it)
 - [Output and exit status](#output-and-exit-status)
