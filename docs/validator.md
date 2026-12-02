@@ -14,6 +14,7 @@ check yet are listed as "Not checked". This page lists every check
 - [Output and exit status](#output-and-exit-status)
 - [What it checks](#what-it-checks)
 - [How parity is checked](#how-parity-is-checked)
+- [Which validateData.py it matches](#which-validatedatapy-it-matches)
 - [Known differences](#known-differences)
 
 ## Running it
@@ -93,7 +94,43 @@ Two tools check this:
     -p portal-info datahub/public/acbc_mskcc_2015 datahub/public/brca_tcga_pub
   ```
 
-  It leaves out the files the Go validator does not check yet.
+  It leaves out the files the Go validator does not check yet. It only
+  runs a `validateData.py` from the commit the Go validator matches (see
+  below). It reads that commit from a `REF` file two folders above the
+  script. The image's `/opt/cbioportal-core` has one. For your own copy,
+  download that commit and write the file:
+
+  ```bash
+  ref=61438ff5cea71f361ad938cafe4b5bb86d604180   # validate.CoreRef
+  mkdir cbioportal-core
+  curl -fsSL https://codeload.github.com/cBioPortal/cbioportal-core/tar.gz/$ref \
+    | tar -xz -C cbioportal-core --strip-components=1
+  echo $ref > cbioportal-core/REF
+  ```
+
+## Which validateData.py it matches
+
+The Go validator matches one version of `validateData.py`: the
+cbioportal-core commit in `validate.CoreRef` (in
+`internal/validate/version.go`). This is the same commit as
+`CBIOPORTAL_CORE_REF` in the Dockerfile, the `validateData.py` the image
+ships. The validator's first output line says which commit it matches, as
+does `cbioportal-import --version`:
+
+```
+cbioportal-import validate matches cbioportal-core validateData.py at 61438ff
+```
+
+A unit test fails when the two commits differ. To move to a newer
+cbioportal-core:
+
+1. Set the new commit in both `CBIOPORTAL_CORE_REF` and `validate.CoreRef`.
+2. Compare the old and new `scripts/importer/validateData.py` and
+   `cbioportal_common.py`. List any new or changed checks in
+   [What it checks](#what-it-checks), and port them.
+3. Record the fixtures' expected output again with the new
+   `validateData.py`, and run `validator-parity` on a few real studies.
+   Both must show no differences.
 
 ## Known differences
 

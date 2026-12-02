@@ -1,8 +1,12 @@
 package validatorparity
 
 import (
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/cbioportal/cbioportal-go/internal/validate"
 )
 
 func TestCompare(t *testing.T) {
@@ -30,6 +34,23 @@ func TestCompare(t *testing.T) {
 	}
 	if strings.Join(d.NotChecked, "|") != "data_mutations.txt" {
 		t.Errorf("not checked: %q", d.NotChecked)
+	}
+}
+
+func TestCheckRef(t *testing.T) {
+	dir := t.TempDir()
+	script := filepath.Join(dir, "scripts", "importer", "validateData.py")
+	if err := checkRef(script); err == nil {
+		t.Error("no REF file: want an error")
+	}
+	ref := filepath.Join(dir, "REF")
+	os.WriteFile(ref, []byte("0123456\n"), 0o644)
+	if err := checkRef(script); err == nil || !strings.Contains(err.Error(), "0123456") {
+		t.Errorf("other commit: %v", err)
+	}
+	os.WriteFile(ref, []byte(validate.CoreRef+"\n"), 0o644)
+	if err := checkRef(script); err != nil {
+		t.Errorf("same commit: %v", err)
 	}
 }
 

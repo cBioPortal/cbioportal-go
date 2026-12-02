@@ -24,7 +24,8 @@ func newValidateCmd() *cobra.Command {
 		Short: "check a study's files before import, like cbioportal-core's validateData.py",
 		Long: `Validate checks a study directory the way cbioportal-core's validateData.py
 does and prints the same messages: one line per problem, as
-"LEVEL: file: line N: message; value encountered: 'x'".
+"LEVEL: file: line N: message; value encountered: 'x'". It ` + validate.Matches() + `
+(the first line of its output says so too).
 
 It checks the meta files, the case lists, the clinical and timeline files
 and the matrix files (CNA, expression, methylation and generic assay). It
@@ -55,6 +56,7 @@ The exit status is validateData.py's: 0 valid, 1 errors, 2 not validated,
 			}
 			opts.Portal = p
 		}
+		fmt.Fprintf(cmd.OutOrStdout(), "cbioportal-import validate %s\n", validate.Matches())
 		status, err := validate.Study(opts, cmd.OutOrStdout())
 		if err != nil {
 			return cli.Exit(2, err)

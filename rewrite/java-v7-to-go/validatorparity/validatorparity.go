@@ -9,7 +9,9 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"os"
 	"os/exec"
+	"path/filepath"
 	"regexp"
 	"sort"
 	"strings"
@@ -144,11 +146,15 @@ The exit status is 1 when any study differs.`,
 		if *info == "" {
 			return cli.Usagef("-p is required")
 		}
+		if err := checkRef(*script); err != nil {
+			return err
+		}
 		portal, err := validate.LoadPortalInfo(*info)
 		if err != nil {
 			return err
 		}
 		w := cmd.OutOrStdout()
+		fmt.Fprintf(w, "go's validator %s\n", validate.Matches())
 		differ := false
 		for _, dir := range args {
 			start := time.Now()
@@ -179,6 +185,23 @@ The exit status is 1 when any study differs.`,
 		return nil
 	}
 	return cmd
+}
+
+// checkRef makes sure validateData.py comes from the cbioportal-core
+// commit go's validator matches (validate.CoreRef). The commit is read
+// from the REF file two folders above the script, which the image's
+// /opt/cbioportal-core has; a checkout of cbioportal-core needs one
+// written (docs/validator.md).
+func checkRef(script string) error {
+	path := filepath.Join(filepath.Dir(script), "..", "..", "REF")
+	b, err := os.ReadFile(path)
+	if err != nil {
+		return fmt.Errorf("cannot tell which cbioportal-core commit %s is from: %w (write the commit to that file)", script, err)
+	}
+	if ref := strings.TrimSpace(string(b)); ref != validate.CoreRef {
+		return fmt.Errorf("%s is from cbioportal-core %s, but go's validator matches %s", script, ref, validate.CoreRef)
+	}
+	return nil
 }
 
 func report(w io.Writer, dir string, d Diff, pyTime, goTime time.Duration) {
