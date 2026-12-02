@@ -52,7 +52,7 @@ What is inside:
 | `/usr/local/bin/cbioportal-rewrite-test` | tools for the move from Java cBioPortal, such as the production mirror ([rewrite/](../rewrite/)) |
 | `/app/frontend` | the built frontend |
 | `/app/deploy` | deployment scripts, which the cluster's jobs run |
-| `/opt/cbioportal-core` | cbioportal-core's study validator (`scripts/importer/validateData.py`) and Python 3, which the hub's import job can compare the Go validator with |
+| `/opt/cbioportal-core` | cbioportal-core's study validator (`scripts/importer/validateData.py`) and Python 3, which the hub's import job compares the Go validator with |
 
 validateData.py is copied from a fixed cbioportal-core commit, the
 `CBIOPORTAL_CORE_REF` build argument in the Dockerfile (its commit is also in
@@ -443,9 +443,8 @@ The job:
 4. It waits for the validator to finish, up to an hour per study (most
    studies take seconds), and completes the "Hub preview validation"
    check. Its summary says which validator was used.
-5. With `VALIDATE_COMPARE=true` (off by default), it also runs
-   `validateData.py` on each study, for up to 15 minutes, to compare the
-   two validators. This never changes the check. For each
+5. To compare the two validators, it also runs `validateData.py` on each
+   study, for up to 15 minutes. This never changes the check. For each
    study the job's log has a line `compare <study>: python agrees`, or
    `python differs` followed by the lines only one of them printed, or
    `python timed out`.

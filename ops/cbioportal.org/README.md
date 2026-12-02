@@ -73,7 +73,7 @@ import succeeded.
 | `VALIDATOR` | `go` | `go` for the Go validator (`cbioportal-import validate`); the path of a `validateData.py` to use that instead; `off` imports without validating |
 | `IMPORTER` | `cbioportal-import` | the importer, whose `validate` command is the Go validator |
 | `VALIDATE_TIMEOUT` | 3600 | seconds one study's validation may take |
-| `VALIDATE_COMPARE` | `false` | `true`: with the Go validator, also run `validateData.py` on each study and log whether it agrees; it never changes the result |
+| `VALIDATE_COMPARE` | `true` | with the Go validator, also run `validateData.py` on each study and log whether it agrees; it never changes the result |
 | `PYTHON_VALIDATOR` | `/opt/cbioportal-core/scripts/importer/validateData.py` | the `validateData.py` compared with |
 | `VALIDATE_COMPARE_TIMEOUT` | 900 | seconds the comparison run of one study may take |
 | `PYTHON` | `python3` | `validateData.py`'s Python |
