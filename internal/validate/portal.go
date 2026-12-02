@@ -18,11 +18,15 @@ type Portal struct {
 	cancerTypeInfo map[string]map[string]any // the portal's record of each cancer type
 	HugoEntrez     map[string][]int64        // upper-case symbol → Entrez ids
 	AliasEntrez    map[string][]int64
+	aliasText      map[string][]string // the alias ids written as text, "" for numbers
 	GeneSets       []string
 	GenesetVersion *string
 	genePanels     map[string]bool
 	panelGenes     map[string]map[int64]bool // panel id → Entrez ids
 	entrez         map[int64]bool
+
+	// version is the portal's version as the HTML report shows it.
+	version string
 
 	// Reference genome settings, from the study's meta file.
 	species   string
@@ -62,26 +66,39 @@ func LoadPortalInfo(dir string) (*Portal, error) {
 			p.cancerTypeInfo[id] = t
 		}
 	}
-	symbolMap := func(name, key string) (map[string][]int64, error) {
+	// symbolMap maps each symbol to its Entrez ids, and to the ids the
+	// file gives as text ("" for a number).
+	symbolMap := func(name, key string) (map[string][]int64, map[string][]string, error) {
 		var list []map[string]any
 		ok, err := read(name, &list)
 		if err != nil || !ok || list == nil {
-			return nil, err
+			return nil, nil, err
 		}
-		m := map[string][]int64{}
+		m, text := map[string][]int64{}, map[string][]string{}
 		for _, g := range list {
 			sym, _ := g[key].(string)
-			id, _ := g["entrezGeneId"].(float64)
 			sym = strings.ToUpper(sym)
-			m[sym] = append(m[sym], int64(id))
+			var id int64
+			t := ""
+			switch x := g["entrezGeneId"].(type) {
+			case float64:
+				id = int64(x)
+			case string:
+				t = x
+				if neg, digits, ok := pyInt(x); ok {
+					id, _ = intValue(neg, digits)
+				}
+			}
+			m[sym] = append(m[sym], id)
+			text[sym] = append(text[sym], t)
 		}
-		return m, nil
+		return m, text, nil
 	}
 	var err error
-	if p.HugoEntrez, err = symbolMap("genes", "hugoGeneSymbol"); err != nil {
+	if p.HugoEntrez, _, err = symbolMap("genes", "hugoGeneSymbol"); err != nil {
 		return nil, err
 	}
-	if p.AliasEntrez, err = symbolMap("genesaliases", "alias"); err != nil {
+	if p.AliasEntrez, p.aliasText, err = symbolMap("genesaliases", "alias"); err != nil {
 		return nil, err
 	}
 	var sets []struct {
@@ -123,8 +140,16 @@ func LoadPortalInfo(dir string) (*Portal, error) {
 		}
 	}
 	var info any
-	if _, err := read("info", &info); err != nil {
+	ok, err := read("info", &info)
+	if err != nil {
 		return nil, err
+	}
+	p.version = "unknown -- offline instance"
+	if m, isMap := info.(map[string]any); ok && info != nil {
+		p.version = "unknown -- invalid JSON"
+		if v, has := m["portalVersion"]; isMap && has {
+			p.version = pythonStr(v)
+		}
 	}
 	if !found {
 		return nil, fmt.Errorf("no portal information found at %s", dir)

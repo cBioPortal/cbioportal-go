@@ -425,9 +425,17 @@ func (v *validator) checkGeneAs(a at, symbol, entrez *string, sv bool) (string, 
 	alias := p.AliasEntrez[*symbol]
 	switch {
 	case len(hugo) == 1:
-		// validateData.py compares the alias ids (numbers) with the id
-		// found (text), so any alias of the symbol counts as another gene.
-		if len(alias) >= 1 {
+		// validateData.py compares the alias ids with the id found as
+		// text, so an alias id given as a number always counts as another
+		// gene; one given as text counts when it differs.
+		other := false
+		found := itoa64(hugo[0])
+		for i := range alias {
+			if t := p.aliasText[*symbol]; i >= len(t) || t[i] == "" || t[i] != found {
+				other = true
+			}
+		}
+		if other {
 			v.log.warning(a.because(*symbol), "Gene symbol maps to a single Entrez gene id, but is also associated to other genes as an alias. The system will assume the official gene symbol to be the intended one.")
 		}
 		return itoa64(hugo[0]), true

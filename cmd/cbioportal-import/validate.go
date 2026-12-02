@@ -2,6 +2,7 @@ package main
 
 import (
 	"fmt"
+	"os"
 
 	"github.com/spf13/cobra"
 
@@ -42,6 +43,7 @@ The exit status is validateData.py's: 0 valid, 1 errors, 2 not validated,
 	info := fs.StringP("portal-info-dir", "p", "", "a directory of portal information files (info.json, genes.json, ...)")
 	none := fs.BoolP("no-portal-checks", "n", false, "skip the checks that need the portal's information")
 	strict := fs.BoolP("strict-maf-checks", "m", false, "report the mutation file's allele and validation checks as errors, not warnings")
+	htmlPath := fs.String("html-table", "", "also write the report as an HTML page to this file")
 	cmd.RunE = func(cmd *cobra.Command, args []string) error {
 		if *study == "" {
 			return cli.Usagef("-s is required")
@@ -57,10 +59,23 @@ The exit status is validateData.py's: 0 valid, 1 errors, 2 not validated,
 			}
 			opts.Portal = p
 		}
+		if *htmlPath != "" {
+			f, err := os.Create(*htmlPath)
+			if err != nil {
+				return cli.Exit(2, err)
+			}
+			defer f.Close()
+			opts.HTML = f
+		}
 		fmt.Fprintf(cmd.OutOrStdout(), "cbioportal-import validate %s\n", validate.Matches())
 		status, err := validate.Study(opts, cmd.OutOrStdout())
 		if err != nil {
 			return cli.Exit(2, err)
+		}
+		if f, ok := opts.HTML.(*os.File); ok {
+			if err := f.Close(); err != nil {
+				return cli.Exit(2, err)
+			}
 		}
 		fmt.Fprintf(cmd.ErrOrStderr(), "Validation of data %s.\n", validateOutcome[status])
 		if status != 0 {

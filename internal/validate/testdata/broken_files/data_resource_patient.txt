@@ -1,0 +1,4 @@
+PATIENT_ID	RESOURCE_ID	URL
+P1	PATIENT_NOTES	https://e.org/p1
+P1	PATIENT_NOTES	https://e.org/p1
+NA	PATH	https://e.org/p

@@ -1,0 +1,9 @@
+Sample_Id	Hugo_Symbol	Entrez_Gene_Id	Value	cbp_driver	cbp_driver_annotation
+S1	TP53	7157	-2		
+S1	TP53	7157	2		
+S1	P53	7157	1		
+S1		7157	0		
+S2		672	0		
+S2		672	0		
+S2	BRCA1		5	Putative_Passenger	x
+S9	EGFR	1956	0		

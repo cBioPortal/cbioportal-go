@@ -1,0 +1,8 @@
+ID	chrom	loc.start	loc.end	num.mark	seg.mean
+S1	1	1000	2000	10	0.5
+S1	23	1e+05	2e+05	1e+02	-1
+S2	chr1	x	5	1.5	abc
+S2	2	500	400	3	0
+S9	3	7	7	3	0
+S3	4	-5	999999999	3	0
+S3	5	1.5e+3	2000	3	0

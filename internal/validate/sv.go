@@ -112,7 +112,7 @@ func (s *structuralVariants) line(fields [][]byte) {
 	if sample := s.present(fields, "Sample_Id"); sample != nil {
 		s.v.checkSampleID(at, *sample, col)
 	} else if s.v.definedSampleIDs != nil {
-		s.log().error(at.colAt(col), "Sample ID not defined in clinical file")
+		s.log().error(at.colAt(col).becauseNone(), "Sample ID not defined in clinical file")
 	}
 
 	h1, e1 := s.present(fields, "Site1_Hugo_Symbol"), s.present(fields, "Site1_Entrez_Gene_Id")

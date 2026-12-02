@@ -1,0 +1,7 @@
+Sample_Id	SV_Status	Site1_Hugo_Symbol	Site1_Entrez_Gene_Id	Site2_Hugo_Symbol	NCBI_Build	Event_Info
+S1	SOMATIC	TP53	7157	BRCA1	GRCh37	fusion
+S1	SOMATIC	TP53	7157	BRCA1	GRCh37	fusion
+S2	GERMLINE			BRCA2	GRCh38	e
+S3		BRCA1				e
+S9	weird	NOPE		NOPE2	hg19	e
+	SOMATIC				GRCh37	e

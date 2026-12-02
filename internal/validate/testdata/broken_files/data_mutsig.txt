@@ -1,0 +1,4 @@
+rank	gene	q
+1	TP53	0.01
+2		0.5
+3	BRCA1

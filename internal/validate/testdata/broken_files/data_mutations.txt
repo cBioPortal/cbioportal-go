@@ -1,0 +1,41 @@
+Hugo_Symbol	Entrez_Gene_Id	NCBI_Build	Chromosome	Start_Position	End_Position	Variant_Classification	Variant_Type	Reference_Allele	Tumor_Seq_Allele1	Tumor_Seq_Allele2	Tumor_Sample_Barcode	Matched_Norm_Sample_Barcode	Verification_Status	Validation_Status	Mutation_Status	Validation_Method	Tumor_Validation_Allele1	Tumor_Validation_Allele2	Match_Norm_Validation_Allele1	Match_Norm_Validation_Allele2	HGVSp_Short	SWISSPROT	t_alt_count	t_ref_count	n_alt_count	n_ref_count	cbp_driver	cbp_driver_annotation	cbp_driver_tiers	cbp_driver_tiers_annotation	ASCN.ASCN_METHOD	mine.extra
+TP53	7157	GRCh37	17	7577120	7577120	Missense_Mutation	SNP	C	C	T	S1	N1	Verified	Untested	Somatic	none					p.R273H	P53_HUMAN	10	20		.	Putative_Driver	hotspot	Tier 1	t1	FACETS	x
+TP53	7157	GRCh37	17	7577120	7577120	Missense_Mutation	SNP	C	C	T	S1	N1	Verified	Untested	Somatic	none					p.R273H	P53_HUMAN	10	20		.	Putative_Driver	hotspot	Tier 1	t1	FACETS	x
+TP53	7157	GRCh37	17	7577120	7577120	Missense_Mutation	SNP	C	C	T	S9	N1	Verified	Untested	Somatic	none					p.R273H;p.R248Q	P53_HUMAN	10	20		.	Putative_Driver	hotspot	Tier 1	t1	FACETS	x
+BRCA1	672	GRCh37	17	20	10	Missense_Mutation	SNP	C	C	T	S2	N1	Verified	Untested	Somatic	none					p.A1p.B2	P53_HUMAN	10	20		.	Putative_Driver	hotspot	Tier 1	t1	FACETS	x
+TP53	7157	GRCh37	17	100	105	Missense_Mutation	INS	CA	-	A--	S1	N1	Verified	Untested	Somatic	none					p.R273H	P53_HUMAN	10	20		.	Putative_Driver	hotspot	Tier 1	t1	FACETS	x
+TP53	7157	GRCh37	17	100	102	Missense_Mutation	DEL	A	ACG	NA	S1	N1	Verified	Untested	Somatic	none					p.R273H	P53_HUMAN	10	20		.	Putative_Driver	hotspot	Tier 1	t1	FACETS	x
+TP53	7157	GRCh37	17	7577120	7577120	Missense_Mutation	DNP	ACX	AC	A-	S1	N1	Verified	Untested	Somatic	none					p.R273H	P53_HUMAN	10	20		.	Putative_Driver	hotspot	Tier 1	t1	FACETS	x
+TP53	7157	GRCh37	17	7577120	7577120	Missense_Mutation	ONP	ACGT	ACG	ACGT	S1	N1	Verified	Untested	Somatic	none					p.R273H	P53_HUMAN	10	20		.	Putative_Driver	hotspot	Tier 1	t1	FACETS	x
+TP53	7157	GRCh37	17	7577120	7577120	Silent	SNP	C	C	T	S1	N1	Verified	Untested	Somatic	none					p.R273H	P53_HUMAN	10	20		.	Putative_Driver	hotspot	Tier 1	t1	FACETS	x
+Unknown	0	GRCh37	17	7577120	7577120	IGR	SNP	C	C	T	S1	N1	Verified	Untested	Somatic	none					p.R273H	P53_HUMAN	10	20		.	Putative_Driver	hotspot	Tier 1	t1	FACETS	x
+Unknown	0	GRCh37	17	7577120	7577120	Missense_Mutation	SNP	C	C	T	S1	N1	Verified	Untested	Somatic	none					p.R273H	P53_HUMAN	10	20		.	Putative_Driver	hotspot	Tier 1	t1	FACETS	x
+TP53	7157	38	17	7577120	7577120	Weird_Class	SNP	C	C	T	S1	N9	maybe	kinda	Germline	none					p.R273H	P53_HUMAN	10	20		.	Putative_Driver	hotspot	Tier 1	t1	FACETS	x
+TP53	7157	GRCh37	17	7577120	7577120	Missense_Mutation	SNP	C	C	T	S1	N1	Verified	Valid	Germline	NA	A	T	C	C	p.R273H	P53_HUMAN	10	20		.	Putative_Driver	hotspot	Tier 1	t1	FACETS	x
+TP53	7157	GRCh37	17	7577120	7577120	Missense_Mutation	SNP	C	C	T	S1	N1	Verified	Invalid	Somatic	none		T			p.R273H	P53_HUMAN	10	20		.	Putative_Driver	hotspot	Tier 1	t1	FACETS	x
+TP53	7157	GRCh37	17	7577120	7577120	Missense_Mutation	SNP	C	C	T	S1	N1	Verified	Invalid	Somatic	none	Q	T	C	C	p.R273H	P53_HUMAN	10	20		.	Putative_Driver	hotspot	Tier 1	t1	FACETS	x
+TP53	7157	GRCh37	17	7577120	7577120	Missense_Mutation	SNP	C	C	T	S1	N1	Verified	Invalid	Somatic	none	A	T	C	C	p.R273H	P53_HUMAN	10	20		.	Putative_Driver	hotspot	Tier 1	t1	FACETS	x
+TP53	7157	GRCh37	17	7577120	7577120	Missense_Mutation	SNP	C	C	T	S1	N1	Verified	Valid	Somatic	Sanger	C	C	A	G	p.R273H	P53_HUMAN	10	20		.	Putative_Driver	hotspot	Tier 1	t1	FACETS	x
+TP53	7157	GRCh37	17		12a	Missense_Mutation	SNP	C	C	T	S1	N1	Verified	Untested	Somatic	none							x	20		.	Putative_Driver	hotspot	Tier 1	t1	FACETS	x
+TP53	7157	GRCh37	17	7577120	7577120	Missense_Mutation	SNP	C	C	T	S1	N1	Verified	Untested	Somatic	none					p.R1,2	P04637,Q00987	10	20		.	Putative_Driver	hotspot	Tier 1	t1	FACETS	x
+TP53	7157	GRCh37	17	7577120	7577120	Missense_Mutation	SNP	C	C	T	S1	N1	Verified	Untested	Somatic	none					p.R273H	lowercase	10	20		.	Maybe	aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa	Tier 1	t1	FACETS	x
+TP53	7157	GRCh37	17	7577120	7577120	Missense_Mutation	SNP	C	C	T	S1	N1	Verified	Untested	Somatic	none					p.R273H	P53_HUMAN	10	20		.	Putative_Driver	hotspot	TTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTT		FACETS	x
+TP53	7157	GRCh37	17	7577120	7577120	Missense_Mutation	SNP	C	C	T	S1	N1	Verified	Untested	Somatic	none					p.R273H	P53_HUMAN	10	20		.	Putative_Driver	hotspot		orphan	FACETS	x
+NOTAGENE		GRCh37	17	7577120	7577120	Missense_Mutation	SNP	C	C	T	S3	N1	Verified	Untested	Somatic	none					p.R273H	P53_HUMAN	10	20		.	Putative_Driver	hotspot	Tier 1	t1	FACETS	x
+EGFR		GRCh37	17	7577120	7577120	Missense_Mutation	SNP	C	C	T	S1	N1	Verified	Untested	Somatic	none					p.R273H	P53_HUMAN	10	20		.	Putative_Driver	hotspot	Tier 1	t1	FACETS	x
+		GRCh37	17	7577120	7577120		SNP	C	C	T		N1	Verified	Untested	Somatic	none					p.R273H	P53_HUMAN	10	20		.	Putative_Driver	hotspot	Tier 1	t1	FACETS	x
+TP53	7157	GRCh37	17	7577120	7577120	Missense_Mutation	SNP	X	Y	Z	S1	N1	Verified	Untested	Somatic	none					p.AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA	P53_HUMAN	10	20		.	Putative_Driver	hotspot	Tier 1	t1	FACETS	x
+TP53	7157	GRCh37	17	7577120	7577120	Missense_Mutation	SNP	C	C	T	S1	N1	Verified	Untested	LOH	none					p.R273H	P53_HUMAN	10	20		.	Putative_Driver	hotspot	Tier 1	t1	FACETS	x
+TP53	7157	GRCh37	17	7577120	7577120	Missense_Mutation	SNP	C	C	T	S1	N1	Verified	Untested	wildtype	none					p.R273H	P53_HUMAN	10	20		.	Putative_Driver	hotspot	Tier 1	t1	FACETS	x
+TP53	7157	GRCh37	17	7577120	7577119	Missense_Mutation	SNP	C	C	T	S1	N1	Verified	Untested	Somatic	none					p.R273H	P53_HUMAN	10	20		.	Putative_Driver	hotspot	Tier 1	t1	FACETS	x
+TP53	7157	GRCh37	17	200	200	Missense_Mutation	SNP	C	C	T	S1	N1	Verified	Untested	Somatic	none					p.R273H	P53_HUMAN	10	20		.	Putative_Driver	hotspot	Tier 0	t1	FACETS	x
+TP53	7157	GRCh37	17	201	201	Missense_Mutation	SNP	C	C	T	S1	N1	Verified	Untested	Somatic	none					p.R273H	P53_HUMAN	10	20		.	Putative_Driver	hotspot	Tier 1	t1	FACETS	x
+TP53	7157	GRCh37	17	202	202	Missense_Mutation	SNP	C	C	T	S1	N1	Verified	Untested	Somatic	none					p.R273H	P53_HUMAN	10	20		.	Putative_Driver	hotspot	Tier 2	t1	FACETS	x
+TP53	7157	GRCh37	17	203	203	Missense_Mutation	SNP	C	C	T	S1	N1	Verified	Untested	Somatic	none					p.R273H	P53_HUMAN	10	20		.	Putative_Driver	hotspot	Tier 3	t1	FACETS	x
+TP53	7157	GRCh37	17	204	204	Missense_Mutation	SNP	C	C	T	S1	N1	Verified	Untested	Somatic	none					p.R273H	P53_HUMAN	10	20		.	Putative_Driver	hotspot	Tier 4	t1	FACETS	x
+TP53	7157	GRCh37	17	205	205	Missense_Mutation	SNP	C	C	T	S1	N1	Verified	Untested	Somatic	none					p.R273H	P53_HUMAN	10	20		.	Putative_Driver	hotspot	Tier 5	t1	FACETS	x
+TP53	7157	GRCh37	17	206	206	Missense_Mutation	SNP	C	C	T	S1	N1	Verified	Untested	Somatic	none					p.R273H	P53_HUMAN	10	20		.	Putative_Driver	hotspot	Tier 6	t1	FACETS	x
+TP53	7157	GRCh37	17	207	207	Missense_Mutation	SNP	C	C	T	S1	N1	Verified	Untested	Somatic	none					p.R273H	P53_HUMAN	10	20		.	Putative_Driver	hotspot	Tier 7	t1	FACETS	x
+TP53	7157	GRCh37	17	208	208	Missense_Mutation	SNP	C	C	T	S1	N1	Verified	Untested	Somatic	none					p.R273H	P53_HUMAN	10	20		.	Putative_Driver	hotspot	Tier 8	t1	FACETS	x
+TP53	7157	GRCh37	17	209	209	Missense_Mutation	SNP	C	C	T	S1	N1	Verified	Untested	Somatic	none					p.R273H	P53_HUMAN	10	20		.	Putative_Driver	hotspot	Tier 9	t1	FACETS	x
+TP53	7157	GRCh37	17	210	210	Missense_Mutation	SNP	C	C	T	S1	N1	Verified	Untested	Somatic	none					p.R273H	P53_HUMAN	10	20		.	Putative_Driver	hotspot	Tier 10	t1	FACETS	x

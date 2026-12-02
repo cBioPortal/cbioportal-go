@@ -1,0 +1,6 @@
+Composite.Element.REF	S1	S2	S9
+TP53|p53	0.1	NA	x
+BRCA1 7157|brca1_ab	1	2	3
+NA NOPE|nope	1	2	3
+nopipe	1	1	1
+TP53|p53	1	1	1

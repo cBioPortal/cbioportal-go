@@ -2,6 +2,7 @@ package validate
 
 import (
 	"bytes"
+	"io"
 	"os"
 	"path/filepath"
 	"slices"
@@ -30,6 +31,7 @@ func TestStudiesMatchValidateData(t *testing.T) {
 		{"unparsable_clinical", 1},
 		{"clinical_header_count", 1},
 		{"clinical_varying_columns", 1},
+		{"broken_files", 1},
 	} {
 		t.Run(tt.study, func(t *testing.T) {
 			want, err := os.ReadFile(filepath.Join("testdata", tt.study+".expected"))
@@ -53,6 +55,44 @@ func TestStudiesMatchValidateData(t *testing.T) {
 			}
 			for _, l := range missing(got, exp) {
 				t.Errorf("unexpected: %s", l)
+			}
+		})
+	}
+}
+
+// <study>.expected.html is the HTML report validateData.py wrote for the
+// study (--html_table, with Jinja2 3.1); the Go report must be the same,
+// character for character.
+func TestHTMLMatchesValidateData(t *testing.T) {
+	portal, err := LoadPortalInfo("testdata/portal-info")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, study := range []string{"broken_files", "broken_matrix"} {
+		t.Run(study, func(t *testing.T) {
+			want, err := os.ReadFile(filepath.Join("testdata", study+".expected.html"))
+			if err != nil {
+				t.Fatal(err)
+			}
+			wd, _ := os.Getwd()
+			t.Chdir(filepath.Join(wd, "testdata"))
+			p := *portal
+			var html bytes.Buffer
+			if _, err := Study(Options{StudyDir: study, Portal: &p, HTML: &html}, io.Discard); err != nil {
+				t.Fatal(err)
+			}
+			got, exp := strings.Split(html.String(), "\n"), strings.Split(string(want), "\n")
+			for i := range max(len(got), len(exp)) {
+				g, e := "", ""
+				if i < len(got) {
+					g = got[i]
+				}
+				if i < len(exp) {
+					e = exp[i]
+				}
+				if g != e {
+					t.Fatalf("line %d:\n got %q\nwant %q", i+1, g, e)
+				}
 			}
 		})
 	}

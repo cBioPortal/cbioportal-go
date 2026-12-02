@@ -63,7 +63,7 @@ func (d *drivers) line(fields [][]byte) {
 	tiers, hasTiers := value(d.f, fields, "cbp_driver_tiers")
 	tiersAnn, hasTiersAnn := value(d.f, fields, "cbp_driver_tiers_annotation")
 	if hasTiersAnn && strip(tiersAnn) != "" && (!hasTiers || strip(tiers) == "") {
-		d.f.log().error(d.f.atLine(), "This line has no value for cbp_driver_tiers and a value for cbp_driver_tiers_annotation. Please, fill the cbp_driver_tiers column.")
+		d.f.log().error(d.f.atLine().becauseNone(), "This line has no value for cbp_driver_tiers and a value for cbp_driver_tiers_annotation. Please, fill the cbp_driver_tiers column.")
 	}
 	for _, c := range d.f.cols {
 		if !driverCols[c] {

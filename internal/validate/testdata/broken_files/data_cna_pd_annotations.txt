@@ -1,0 +1,4 @@
+SAMPLE_ID	Entrez_Gene_Id	cbp_driver	cbp_driver_annotation	cbp_driver_tiers	cbp_driver_tiers_annotation
+S1	7157	Putative_Driver	x	Class 1	y
+S2	675	Bad			
+S9	672				orphan

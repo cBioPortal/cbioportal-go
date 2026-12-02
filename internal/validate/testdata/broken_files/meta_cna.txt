@@ -1,0 +1,10 @@
+cancer_study_identifier: broken_files
+genetic_alteration_type: COPY_NUMBER_ALTERATION
+datatype: DISCRETE
+stable_id: cna
+show_profile_in_analysis_tab: true
+profile_name: CNA
+profile_description: CNA
+data_filename: data_cna.txt
+pd_annotations_filename: data_cna_pd_annotations.txt
+gene_panel: PANEL1

@@ -221,12 +221,12 @@ func (c *clinical) line(fields [][]byte) {
 					_, ok2 = pyFloat(value[1:])
 				}
 				if !ok2 {
-					log.error(a, "Value of numeric attribute is not a real number")
+					log.error(a.inColumn(name), "Value of numeric attribute is not a real number")
 				}
 			}
 		case datatype == "BOOLEAN":
 			if value != "TRUE" && value != "FALSE" {
-				log.error(a, "Value of boolean attribute must be one of [%s]", "TRUE, FALSE")
+				log.error(a.inColumn(name), "Value of boolean attribute must be one of [%s]", "TRUE, FALSE")
 			}
 		}
 		if name == "PATIENT_ID" && isClinicalNull(value) {

@@ -29,15 +29,23 @@ type at struct {
 	file              string
 	line, col         int
 	cause             string
+	colName           string // the column's name; only the HTML report shows it
 	hasLine, hasCol   bool
 	hasCause, hasFile bool
+	// noCause marks a cause validateData.py gives as None: the text
+	// output leaves it out unless the message has other causes too.
+	noCause bool
 }
+
+// becauseNone is a cause of None.
+func (a at) becauseNone() at { a = a.because("None"); a.noCause = true; return a }
 
 func inFile(file string) at { return at{file: file, hasFile: true} }
 
-func (a at) ln(n int) at         { a.line, a.hasLine = n, true; return a }
-func (a at) colAt(n int) at      { a.col, a.hasCol = n, true; return a }
-func (a at) because(v string) at { a.cause, a.hasCause = v, true; return a }
+func (a at) ln(n int) at             { a.line, a.hasLine = n, true; return a }
+func (a at) colAt(n int) at          { a.col, a.hasCol = n, true; return a }
+func (a at) because(v string) at     { a.cause, a.hasCause = v, true; return a }
+func (a at) inColumn(name string) at { a.colName = name; return a }
 
 // distinctInts collects the distinct values of a field in first-seen order:
 // the first three for printing and how many there are. Line numbers mostly
@@ -48,14 +56,15 @@ type distinctInts struct {
 	sorted []int
 }
 
-func (d *distinctInts) add(v int) {
+// add records v and reports whether it is new.
+func (d *distinctInts) add(v int) bool {
 	k := len(d.sorted)
 	if k == 0 || v > d.sorted[k-1] {
 		d.sorted = append(d.sorted, v)
 	} else {
 		i := sort.SearchInts(d.sorted, v)
 		if i < k && d.sorted[i] == v {
-			return
+			return false
 		}
 		d.sorted = append(d.sorted, 0)
 		copy(d.sorted[i+1:], d.sorted[i:])
@@ -65,6 +74,7 @@ func (d *distinctInts) add(v int) {
 	if len(d.first) < 3 {
 		d.first = append(d.first, v)
 	}
+	return true
 }
 
 type distinctStrings struct {
@@ -72,17 +82,19 @@ type distinctStrings struct {
 	seen  map[string]struct{}
 }
 
-func (d *distinctStrings) add(v string) {
+// add records v and reports whether it is new.
+func (d *distinctStrings) add(v string) bool {
 	if d.seen == nil {
 		d.seen = map[string]struct{}{}
 	}
 	if _, ok := d.seen[v]; ok {
-		return
+		return false
 	}
 	d.seen[v] = struct{}{}
 	if len(d.first) < 3 {
 		d.first = append(d.first, v)
 	}
+	return true
 }
 
 // group is one printed message: every record with the same level, file
@@ -98,6 +110,30 @@ type group struct {
 	hasLine bool
 	hasCol  bool
 	hasCaus bool
+	// realCause is set when a cause other than None was logged.
+	realCause bool
+
+	// For the HTML report: every distinct value of each field, and of
+	// their combination.
+	all *groupValues
+}
+
+type groupValues struct {
+	lines  []int
+	cols   []int
+	causes []string
+	names  []string
+	tuples []valueTuple
+	seen   map[valueTuple]bool
+}
+
+// valueTuple is one message's line, column and cause; has* say which of
+// them it has.
+type valueTuple struct {
+	line, col       int
+	cause           string
+	hasLine, hasCol bool
+	hasCause        bool
 }
 
 type groupKey struct {
@@ -126,6 +162,7 @@ type Log struct {
 	any      bool
 	counter  *lineCounter
 	errors   int // messages at level Error and above
+	keepAll  bool
 }
 
 func newLog(studyDir string) *Log {
@@ -165,17 +202,43 @@ func (l *Log) add(level Level, a at, format string, args ...any) {
 		l.byKey[k] = g
 		l.groups = append(l.groups, g)
 	}
+	var newLine, newCol, newCause bool
 	if a.hasLine {
 		g.hasLine = true
-		g.lines.add(a.line)
+		newLine = g.lines.add(a.line)
 	}
 	if a.hasCol {
 		g.hasCol = true
-		g.cols.add(a.col)
+		newCol = g.cols.add(a.col)
 	}
 	if a.hasCause {
 		g.hasCaus = true
-		g.causes.add(a.cause)
+		g.realCause = g.realCause || !a.noCause
+		newCause = g.causes.add(a.cause)
+	}
+	if !l.keepAll {
+		return
+	}
+	if g.all == nil {
+		g.all = &groupValues{seen: map[valueTuple]bool{}}
+	}
+	all := g.all
+	if newLine {
+		all.lines = append(all.lines, a.line)
+	}
+	if newCol {
+		all.cols = append(all.cols, a.col)
+	}
+	if newCause {
+		all.causes = append(all.causes, a.cause)
+	}
+	if a.colName != "" && !contains(all.names, a.colName) {
+		all.names = append(all.names, a.colName)
+	}
+	t := valueTuple{line: a.line, col: a.col, cause: a.cause, hasLine: a.hasLine, hasCol: a.hasCol, hasCause: a.hasCause && !a.noCause}
+	if !all.seen[t] {
+		all.seen[t] = true
+		all.tuples = append(all.tuples, t)
 	}
 }
 
@@ -256,7 +319,7 @@ func (l *Log) Write(w io.Writer) error {
 		}
 		b.WriteByte(' ')
 		b.WriteString(g.msg)
-		if g.hasCaus {
+		if g.hasCaus && g.realCause {
 			if len(g.causes.seen) == 1 {
 				fmt.Fprintf(&b, "; value encountered: '%s'", g.causes.first[0])
 			} else {

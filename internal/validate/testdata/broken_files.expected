@@ -1,0 +1,136 @@
+WARNING: meta_cancer_type.txt: Unrecognized field in meta file; value encountered: 'cancer_study_identifier'
+INFO: meta_cancer_type.txt: Validation of meta file complete
+
+INFO: meta_clinical_patient.txt: Validation of meta file complete
+
+INFO: meta_clinical_sample.txt: Validation of meta file complete
+
+INFO: meta_cna.txt: Validation of meta file complete
+
+INFO: meta_cna_hg19_seg.txt: Validation of meta file complete
+
+ERROR: meta_cna_long.txt: Invalid genetic_alteration_type, datatype, and stable_id combination: (COPY_NUMBER_ALTERATION, DISCRETE_LONG, cna_long). Please check your meta files.; value encountered: 'cna_long'
+
+INFO: meta_gene_panel_matrix.txt: Validation of meta file complete
+
+INFO: meta_gistic_genes_amp.txt: Validation of meta file complete
+
+INFO: meta_mutations.txt: Validation of meta file complete
+
+INFO: meta_mutsig.txt: Validation of meta file complete
+
+ERROR: meta_resource_definition.txt: Could not determine the file type. Please check your meta files for correct configuration.; value encountered: 'genetic_alteration_type: GENERIC_ASSAY, datatype: RESOURCE_DEFINITION'
+
+ERROR: meta_resource_patient.txt: Could not determine the file type. Please check your meta files for correct configuration.; value encountered: 'genetic_alteration_type: GENERIC_ASSAY, datatype: PATIENT_RESOURCE'
+
+ERROR: meta_resource_sample.txt: Could not determine the file type. Please check your meta files for correct configuration.; value encountered: 'genetic_alteration_type: GENERIC_ASSAY, datatype: SAMPLE_RESOURCE'
+
+ERROR: meta_resource_study.txt: Could not determine the file type. Please check your meta files for correct configuration.; value encountered: 'genetic_alteration_type: GENERIC_ASSAY, datatype: STUDY_RESOURCE'
+
+INFO: meta_rppa.txt: Validation of meta file complete
+
+INFO: meta_study.txt: Validation of meta file complete
+INFO: meta_study.txt: Setting reference genome to human (GRCh37, hg19)
+
+INFO: meta_sv.txt: Validation of meta file complete
+
+WARNING: data_cancer_type.txt: Could not reliably detect file structure. Continuing validation to check for inconsistent column counts.
+INFO: data_cancer_type.txt: lines [1, 3, 4]: New disease type will be added to the portal; values encountered: ['mytype', 'other']
+ERROR: data_cancer_type.txt: line 3: column 3: Color field is not a CSS3 color keyword, see the table on https://en.wikipedia.org/wiki/Web_colors#X11_color_names; value encountered: 'notacolor'
+ERROR: data_cancer_type.txt: line 3: column 4: Unknown parent for cancer type 'other'; value encountered: 'nosuchparent'
+ERROR: data_cancer_type.txt: line 4: Cancer type defined a second time in this file; value encountered: 'mytype'
+ERROR: data_cancer_type.txt: line 5: Expected 4 columns based on header, found 2
+ERROR: data_cancer_type.txt: line 5: Lines in cancer type files must have these 4 columns, in order: [type_of_cancer, name, color, parent_type_of_cancer]; value encountered: '<2 columns>'
+INFO: data_cancer_type.txt: Validation of file complete
+INFO: data_cancer_type.txt: Read 5 lines. Lines with warning: 0. Lines with error: 3
+
+INFO: data_clinical_sample.txt: Validation of file complete
+INFO: data_clinical_sample.txt: Read 9 lines. Lines with warning: 0. Lines with error: 0
+
+INFO: case_lists/cases_sequenced.txt: Validation of meta file complete
+
+INFO: case_lists/cases_cna.txt: Validation of meta file complete
+
+INFO: case_lists/cases_cnaseq.txt: Validation of meta file complete
+
+INFO: -: Validation of case list folder complete
+
+ERROR: data_gene_panel_matrix.txt: line 1: The meta file for this genetic profile contains a property for gene panel. This functionality is mutually exclusive with including a column for this genetic profile in the gene panel matrix. Please remove either the property in the meta file or the column in gene the panel matrix file; value encountered: 'cna'
+ERROR: data_gene_panel_matrix.txt: Stable ID not found in study meta files; value encountered: 'nosuch'
+INFO: data_gene_panel_matrix.txt: line 1: This column can be replaced by a 'gene_panel' property in the respective meta file; value encountered: 'nosuch'
+ERROR: data_gene_panel_matrix.txt: Invalid column header, file cannot be parsed
+
+INFO: data_cna.txt: Validation of file complete
+INFO: data_cna.txt: Read 3 lines. Lines with warning: 0. Lines with error: 0
+
+INFO: data_cna_pd_annotations.txt: line 2: column 4: Values contained in the column cbp_driver_tiers that will appear in the "Mutation Color" menu of the Oncoprint; value encountered: 'Class 1'
+ERROR: data_cna_pd_annotations.txt: line 3: column 3: Only "Putative_Passenger", "Putative_Driver", "NA", "Unknown" and "" (empty) are allowed.; value encountered: 'Bad'
+ERROR: data_cna_pd_annotations.txt: line 4: This line has no value for cbp_driver_tiers and a value for cbp_driver_tiers_annotation. Please, fill the cbp_driver_tiers column.
+ERROR: data_cna_pd_annotations.txt: line 4: column 1: Sample ID not defined in clinical file; value encountered: 'S9'
+ERROR: data_cna_pd_annotations.txt: Following Entrez_Gene_Id are present in pd annotation file, but not in CNA data [675]
+INFO: data_cna_pd_annotations.txt: Validation of file complete
+INFO: data_cna_pd_annotations.txt: Read 4 lines. Lines with warning: 0. Lines with error: 2
+
+WARNING: data_clinical_patient.txt: Columns OS_MONTHS and/or OS_STATUS not found. Overall survival analysis feature will not be available for this study.
+WARNING: data_clinical_patient.txt: Columns DFS_MONTHS and/or DFS_STATUS not found. Disease free analysis feature will not be available for this study.
+ERROR: data_clinical_patient.txt: line 7: column 2: Value of numeric attribute is not a real number; value encountered: 'abc'
+INFO: data_clinical_patient.txt: Validation of file complete
+INFO: data_clinical_patient.txt: Read 7 lines. Lines with warning: 0. Lines with error: 1
+
+WARNING: data_gistic_genes_amp.txt: line 3: column 4: No genes listed in GISTIC copy-number altered region; value encountered: ''
+ERROR: data_gistic_genes_amp.txt: line 3: column 5: 'amp' column must be '1' in files of genetic alteration type 'GISTIC_GENES_AMP'; value encountered: '0'
+ERROR: data_gistic_genes_amp.txt: line 3: column 7: q-value is not between 0 and 1; value encountered: '1.5'
+WARNING: data_gistic_genes_amp.txt: line 3: Peak is 0 bases wide and will not be shown in cBioPortal; value encountered: '300-300'
+ERROR: data_gistic_genes_amp.txt: line 3: Cytoband and chromosome specifications do not match; value encountered: '(2q11, 17)'
+ERROR: data_gistic_genes_amp.txt: line 4: Chromosome not found in the genome.; value encountered: 'chrX'
+ERROR: data_gistic_genes_amp.txt: line 4: column 2: Genomic position is not an integer; value encountered: 'a'
+WARNING: data_gistic_genes_amp.txt: line 4: Gene symbol not known to the cBioPortal instance. This record will not be loaded.; value encountered: 'NOPE'
+ERROR: data_gistic_genes_amp.txt: line 4: column 6: Cytoband specification contains no 'p' or 'q'; value encountered: '13'
+ERROR: data_gistic_genes_amp.txt: line 4: column 7: q-value is not a real number; value encountered: 'x'
+ERROR: data_gistic_genes_amp.txt: line 5: column 6: Cytoband specification does not include the chromosome; value encountered: 'p12'
+ERROR: data_gistic_genes_amp.txt: line 5: column 7: Empty cell in column 'q_value'; value encountered: ''
+ERROR: data_gistic_genes_amp.txt: line 5: Start position of peak is not lower than end position; value encountered: '500/400'
+INFO: data_gistic_genes_amp.txt: Validation of file complete
+INFO: data_gistic_genes_amp.txt: Read 5 lines. Lines with warning: 2. Lines with error: 3
+
+WARNING: data_mutations.txt: column 23: A SWISSPROT column was found in datafile without specifying associated 'swissprot_identifier' in metafile, assuming 'swissprot_identifier: name'.
+ERROR: data_mutations.txt: ASCN namespace defined but MAF missing required ASCN columns. Missing ASCN.ASCN_INTEGER_COPY_NUMBER,ASCN.TOTAL_COPY_NUMBER,ASCN.MINOR_COPY_NUMBER,ASCN.CCF_EXPECTED_COPIES,ASCN.CCF_EXPECTED_COPIES_UPPER,ASCN.CLONAL,ASCN.EXPECTED_ALT_COPIES
+ERROR: data_mutations.txt: Invalid column header, file cannot be parsed
+
+WARNING: data_mutsig.txt: Could not reliably detect file structure. Continuing validation to check for inconsistent column counts.
+ERROR: data_mutsig.txt: line 4: Expected 3 columns based on header, found 2
+INFO: data_mutsig.txt: Validation of file complete
+INFO: data_mutsig.txt: Read 4 lines. Lines with warning: 0. Lines with error: 1
+
+ERROR: data_rppa.txt: line 1: column 4: Sample ID not defined in clinical file; value encountered: 'S9'
+ERROR: data_rppa.txt: Invalid column header, file cannot be parsed
+
+ERROR: data_cna_hg19.seg: line 4: column 2: Unknown chromosome, must be one of (1|2|3|4|5|6|7|X|8|9|10|11|12|13|14|15|16|17|18|20|Y|19|22|21|23|24); value encountered: 'chr1'
+ERROR: data_cna_hg19.seg: line 4: column 3: Genomic position is not an integer; value encountered: 'x'
+ERROR: data_cna_hg19.seg: line 4: column 5: Number of probes is not an integer; value encountered: '1.5'
+ERROR: data_cna_hg19.seg: line 4: column 6: Mean segment copy number is not a number; value encountered: 'abc'
+ERROR: data_cna_hg19.seg: line 5: Start position of segment is greater than end position; value encountered: '500-400'
+ERROR: data_cna_hg19.seg: line 6: column 1: Sample ID not defined in clinical file; value encountered: 'S9'
+WARNING: data_cna_hg19.seg: line 6: Segment is zero bases wide and will not be loaded; value encountered: '7-7'
+ERROR: data_cna_hg19.seg: line 7: columns [3, 4]: Genomic position beyond end of chromosome (chr4:0-191154276); values encountered: ['-5', '999999999']
+INFO: data_cna_hg19.seg: Validation of file complete
+INFO: data_cna_hg19.seg: Read 8 lines. Lines with warning: 1. Lines with error: 4
+
+WARNING: data_sv.txt: line 1: Missing genomic information. Consider adding the fields: [Site1_Chromosome, Site1_Contig, Site1_Ensembl_Transcript_Id, Site1_Position, Site1_Region, Site1_Region_Number, Site2_Chromosome, Site2_Contig, Site2_Ensembl_Transcript_Id, Site2_Entrez_Gene_Id, Site2_Position, Site2_Region, Site2_Region_Number]
+ERROR: data_sv.txt: line 3: Duplicate entry in structural variant data; value encountered: 'S1	TP53	7157	BRCA1	fusion (already defined on line 2)'
+WARNING: data_sv.txt: line 4: GERMLINE variant identified from the SV_Status value. If this variant is not meant for public release, please remove it.; value encountered: 'GERMLINE'
+ERROR: data_sv.txt: lines [4, 6]: Multiple values in NCBI_Build found, this is not supported; values encountered: ['GRCh37 and GRCh38', 'GRCh37 and hg19']
+INFO: data_sv.txt: line 4: No Entrez gene id or gene symbol provided for site 1. Assuming either the intragenic, deletion, duplication, translocation or inversion variant
+WARNING: data_sv.txt: line 5: No value in SV_Status, assuming the variant is SOMATIC
+WARNING: data_sv.txt: line 5: No value in NCBI_Build
+INFO: data_sv.txt: line 5: No Entrez gene id or gene symbol provided for site 2. Assuming either the intragenic, deletion, duplication, translocation or inversion variant
+ERROR: data_sv.txt: line 6: Invalid SV_Status value: possible values are [SOMATIC, GERMLINE]; value encountered: 'weird'
+ERROR: data_sv.txt: line 6: Only GRCh37 and GRCh38 are supported; value encountered: 'hg19'
+ERROR: data_sv.txt: lines [6, 7]: column 1: Sample ID not defined in clinical file; values encountered: ['S9', 'None']
+WARNING: data_sv.txt: line 6: Gene symbol not known to the cBioPortal instance. This record will not be loaded.; values encountered: ['NOPE', 'NOPE2']
+WARNING: data_sv.txt: line 6: All Entrez Gene Ids and Gene Symbols provided for site 1 and site 2 are not known to the cBioPortal instance. This record will not be loaded.;; value encountered: 'NOPE'
+ERROR: data_sv.txt: line 7: No Entrez gene id or gene symbol provided for site 1 and site 2
+INFO: data_sv.txt: Validation of file complete
+INFO: data_sv.txt: Read 7 lines. Lines with warning: 4. Lines with error: 4
+
+INFO: -: Validation complete

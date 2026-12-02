@@ -24,6 +24,9 @@ type Options struct {
 	// StrictMAF reports the mutation file's allele and validation column
 	// checks as errors instead of warnings (validateData.py's -m).
 	StrictMAF bool
+	// HTML, when set, receives the HTML report validateData.py's
+	// --html_table writes.
+	HTML io.Writer
 }
 
 // validator holds the state of one study's validation.
@@ -48,6 +51,13 @@ type validator struct {
 	// samplePanels maps a sample to its mutation gene panel, from the
 	// gene panel matrix.
 	samplePanels map[string]string
+	// resourceDefs maps a resource id to the type of each definition of
+	// it, from the resource definition file.
+	resourceDefs map[string][]string
+	// The header and gene sets of the first GSVA file, which the other
+	// must match.
+	gsvaHeader   []string
+	gsvaFeatures []string
 }
 
 // relations collects the meta file fields that link profiles to each
@@ -94,6 +104,8 @@ var Covered = map[string]bool{
 	typeMutation: true, typeMutationUncalled: true, typeGenePanelMatrix: true, typeMutSig: true,
 	typeSeg: true, typeStructuralVariant: true, typeCNADiscreteLong: true,
 	typeProtein: true, typeCancerType: true,
+	typeResourcesDefinition: true, typeSampleResources: true, typePatientResources: true, typeStudyResources: true,
+	typeGisticGenes: true, typeGSVAScores: true, typeGSVAPvalues: true,
 }
 
 // Study validates a study directory and writes the messages to w. It
@@ -105,16 +117,22 @@ func Study(opts Options, w io.Writer) (int, error) {
 	}
 	p := opts.Portal
 	if p == nil {
-		p = &Portal{}
+		p = &Portal{version: "unknown -- skipped checks"}
 		p.index()
 		p.entrez = nil
 	}
 	v := &validator{log: newLog(opts.StudyDir), portal: p, dir: opts.StudyDir, strictMAF: opts.StrictMAF}
+	v.log.keepAll = opts.HTML != nil
 	if err := v.study(); err != nil {
 		return 2, err
 	}
 	if err := v.log.Write(w); err != nil {
 		return 2, err
+	}
+	if opts.HTML != nil {
+		if err := v.log.WriteHTML(opts.HTML, opts.StudyDir, p.version); err != nil {
+			return 2, err
+		}
 	}
 	return v.log.ExitStatus(), nil
 }
@@ -291,6 +309,20 @@ func (v *validator) newCheck(m *meta) checker {
 		return newCNALong(v, m)
 	case typeProtein:
 		return newProtein(v, m)
+	case typeGisticGenes:
+		return newGisticGenes(v, m)
+	case typeGSVAScores:
+		return newGSVA(v, m, false)
+	case typeGSVAPvalues:
+		return newGSVA(v, m, true)
+	case typeResourcesDefinition:
+		return newResourceDefinitions(v, m)
+	case typeSampleResources:
+		return newResources(v, m, "SAMPLE")
+	case typePatientResources:
+		return newResources(v, m, "PATIENT")
+	case typeStudyResources:
+		return newResources(v, m, "STUDY")
 	case typeCancerType:
 		return newCancerTypes(v, m)
 	case typeStructuralVariant:
@@ -398,11 +430,33 @@ func (v *validator) study() error {
 	if len(byType[typePatientAttributes]) > 1 {
 		v.log.error(at{}.because(shortNames(byType[typePatientAttributes])), "Multiple patient attribute files detected")
 	}
-	for _, t := range []string{typeResourcesDefinition, typeSampleResources} {
-		for _, f := range byType[t] {
+	if defs, ok := byType[typeResourcesDefinition]; ok {
+		if len(defs) > 1 {
+			v.log.error(at{}.because(shortNames(defs)), "Multiple resource definition files detected")
+		}
+		for _, f := range defs {
 			if f.check != nil {
 				v.validate(f.check)
+				if d, ok := f.check.(*resourceDefinitions); ok {
+					v.resourceDefs = d.types
+				}
 			}
+		}
+	}
+	if res, ok := byType[typeSampleResources]; ok {
+		if len(res) > 1 {
+			v.log.error(at{}.because(shortNames(res)), "Multiple sample resources files detected")
+		}
+		parsed := false
+		for _, f := range res {
+			if f.check != nil {
+				v.validate(f.check)
+				parsed = parsed || f.check.b().parsed
+			}
+		}
+		if !parsed {
+			v.log.error(at{}, "Sample file could not be parsed. Please fix the problems found there first before continuing.")
+			return nil
 		}
 	}
 	if len(byType[typePatientResources]) > 1 {
