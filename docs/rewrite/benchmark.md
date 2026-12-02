@@ -45,8 +45,9 @@ These numbers come from real API traffic on 2026-10-06, 05:00–15:20 UTC.
   1,838 MiB ([why](#why-go-uses-less-memory)). go uses a third of Java's
   CPU per request (0.11 vs 0.34 s).
 - **Cost:** the 20 Java backend pods cost about $1,280 a month in servers, or
-  about $1,500 with their Redis caches. go would need about $160. Moving api
-  to go has saved about $155 a month so far ([details](#cost-estimate)).
+  about $1,500 with their Redis caches. go would need about $100, saving about
+  $1,390 a month. Moving api to go has saved $155 a month so far
+  ([details](#cost-estimate)).
 - **Import:** in a test on 2026-10-08, go loaded a study and built its tables
   2.3 to 3.7 times faster than Java's importer. The 50,000-sample MSK-IMPACT
   study took about 90 s instead of about 320 s, with 0.2 GB of memory instead
@@ -421,9 +422,9 @@ serving traffic is counted.
 
 The Redis response caches add about $215 (2 × r7g.large, 2 × t3.medium).
 
-**go.** A go pod uses 48 MiB of memory on average (131 MiB at most). Two copies
-of every portal would fit on two r7g.large nodes, about $160. That would save
-about $1,100 a month, or $1,300 with Redis. ClickHouse Cloud is not included:
+**go.** A go pod uses 48 MiB of memory on average (131 MiB at most), so every
+portal fits on a few small nodes: about $100, two in each account. ClickHouse
+Cloud is not included:
 it is billed at a flat rate, and go uses 0.92 to 1.47 times Java's CPU per
 request there.
 
@@ -440,6 +441,7 @@ cost is saved only when a whole node is freed.
 | containerized and the test portals to go | not started | 155 (the last r7g.xlarge) |
 | MSK's account (MSK, beta, private, SCLC, triage, staging) to go | needs SAML login | 330 (keeps two small nodes for go) |
 | Redis response caches | after GENIE | 215 |
+| **Total** | 155 saved so far | **1,390** |
 
 ## Import
 
