@@ -45,9 +45,8 @@ These numbers come from real API traffic on 2026-10-06, 05:00–15:20 UTC.
   1,838 MiB ([why](#why-go-uses-less-memory)). go uses a third of Java's
   CPU per request (0.11 vs 0.34 s).
 - **Cost:** the 20 Java backend pods cost about $1,280 a month in servers, or
-  about $1,500 with their Redis caches. go would need about $160
-  ([details](#cost-estimate)). www and api, the portals go can replace today,
-  account for about $500 of that.
+  about $1,500 with their Redis caches. go would need about $160. Moving api
+  to go has saved about $155 a month so far ([details](#cost-estimate)).
 - **Import:** in a test on 2026-10-08, go loaded a study and built its tables
   2.3 to 3.7 times faster than Java's importer. The 50,000-sample MSK-IMPACT
   study took about 90 s instead of about 320 s, with 0.2 GB of memory instead
@@ -408,38 +407,34 @@ or go served a different frontend build.
 
 ## Cost estimate
 
-This lists the Java cBioPortal backends running on 2026-10-06 in both AWS
-accounts, and the servers ("nodes") they run on. For portals with blue and
-green copies, only the copy serving traffic is counted. Prices are AWS
-on-demand list prices in us-east-1.
+Prices are AWS on-demand list prices in us-east-1, per month.
 
-| Account | Portals (pods) | Memory request / limit | Node pools | ≈ $/month |
-|---|---|---|---|---|
-| Public portals' account | www (2), api (2), GENIE public (3) and private (3), containerized, master, public beta (1 each) | 78 / 142 GiB | 3 × r7g.xlarge, 3 × r7g.large, 2 × t4g.xlarge | 900 |
-| MSK's account | MSK (2), MSK beta, private, SCLC, triage, staging (1 each) | 32 / 48 GiB | 3 × r7g.large; 3 × t4g.large (SCLC, triage, dev) | 380 |
-| **Total** | 20 pods | 110 / 190 GiB | | **≈ 1,280** |
+**Java.** These are the Java backends and the servers ("nodes") they ran
+on, on 2026-10-06. For portals with blue and green copies, only the copy
+serving traffic is counted.
 
-The Redis response caches add 2 × r7g.large (about $155) and 2 × t3.medium
-(about $60).
+| Account | Portals (pods) | Nodes | ≈ $ |
+|---|---|---|---|
+| Public portals | www (2), api (2), GENIE public (3) and private (3), containerized, master, public beta (1 each) | 3 × r7g.xlarge, 3 × r7g.large, 2 × t4g.xlarge | 900 |
+| MSK | MSK (2), MSK beta, private, SCLC, triage, staging (1 each) | 3 × r7g.large, 3 × t4g.large | 380 |
+| **Total** | 20 pods | | **1,280** |
 
-go used 48 MiB per pod on average (131 MiB at most) on a tenth of the same
-traffic. Memory hardly grows with the request rate (see
-[Why go uses less memory](#why-go-uses-less-memory)), but go has not been
-load-tested at full rate.
-Two copies of every portal would fit on two r7g.large nodes, about $160 a
-month. That saves about $1,100 a month ($13,000 a year) on the servers, or
-about $1,300 a month ($15,000 a year) counting the Redis caches. This does not
-include ClickHouse Cloud, where go used 0.92 to 1.47 times Java's CPU per
-request. go has also not been load-tested at www's full request rate.
+The Redis response caches add about $215 (2 × r7g.large, 2 × t3.medium).
 
-Most of these portals need features go does not have yet:
+**go.** A go pod uses 48 MiB of memory on average (131 MiB at most). Two copies
+of every portal would fit on two r7g.large nodes, about $160. That would save
+about $1,100 a month, or $1,300 with Redis. ClickHouse Cloud is not included:
+it is billed at a flat rate, and go uses 0.92 to 1.47 times Java's CPU per
+request there.
 
-- SAML login (GENIE private, MSK, private).
-- Per-user study access with users stored in the database, and data access
-  tokens of type `uuid` (GENIE public).
+**Realized so far.** Nodes come in whole units, so a portal's share of the
+cost is saved only when a whole node is freed.
 
-The portals go can replace today are www and api, about $500 a month of the
-total.
+| Step | Status | ≈ $ saved |
+|---|---|---|
+| api.cbioportal.org to go | done | 155 (1 × r7g.xlarge) |
+| www.cbioportal.org to go | ready | 155 (1 × r7g.xlarge: the Java pods left fit on one node) |
+| Smaller nodes for go (2 × t4g.medium for 2 × t4g.xlarge) | after www | 145 |
 
 ## Import
 
