@@ -4,7 +4,9 @@
 imported. It does the same checks as cbioportal-core's `validateData.py`,
 the validator that comes with the Java importer, and prints the same
 messages. It is much faster: on a study with a 1.15 GB methylation file it
-takes about 6 seconds, where `validateData.py` takes about 25 minutes.
+takes about 7 seconds. `validateData.py` needs well over an hour for that
+study, because its check for repeated generic assay ids gets slower with
+every row.
 
 It covers part of what `validateData.py` checks so far. Files it does not
 check yet are listed as "Not checked". This page lists every check
