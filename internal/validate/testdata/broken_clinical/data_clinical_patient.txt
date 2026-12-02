@@ -1,0 +1,11 @@
+#Patient	OS	OS months	DFS	PFS	PFS months	Sample type	Cancer type
+#Patient	OS	OS months	DFS	PFS	PFS months	Sample type	Cancer type
+#STRING	STRING	NUMBER	STRING	STRING	NUMBER	STRING	STRING
+#1	1	1	1	1	1	1	1
+PATIENT_ID	OS_STATUS	OS_MONTHS	DFS_STATUS	PFS_STATUS	PFS_MONTHS	SAMPLE_TYPE	cancer_type
+P1	0:LIVING	1	0:DiseaseFree	0:x	1	a	a
+P2	1:DECEASED		bad	x	1	a	a
+P3	dead	NA	Recurred	2:y	1	a	a
+P9	1:DECEASED	NA		NA	1	a	a
+P1	LIVING	1				a	a
+	LIVING	1				a	a

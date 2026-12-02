@@ -1,0 +1,6 @@
+ENTITY_STABLE_ID	NAME	DESCRIPTION	S1	S2	S3
+drug_a	A	A	5	>5	< 5
+drug_b	B	B	nan	inf	abc
+drug_c	C	C	1e400	0.0	-0.5
+drug_a	A	A	1.5	1.5	1.5
+bad id	D	D	1.5	NA	

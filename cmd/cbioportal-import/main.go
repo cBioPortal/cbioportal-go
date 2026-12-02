@@ -65,6 +65,7 @@ the arguments.
 		newImportStudyCmd(),
 		newFetchDatahubCmd(),
 		newTransformCmd(),
+		newValidateCmd(),
 	)
 	cli.AddVersion(root, name)
 	return root

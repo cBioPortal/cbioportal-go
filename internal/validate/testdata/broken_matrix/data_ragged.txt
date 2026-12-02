@@ -1,0 +1,3 @@
+Hugo_Symbol	S1	S2
+TP53	1.5
+BRCA1	1	2	3

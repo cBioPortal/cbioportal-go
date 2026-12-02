@@ -52,7 +52,7 @@ func TestHelp(t *testing.T) {
 			if code != 0 || !strings.Contains(out, "\n  cbioportal-import "+c.Name()) || !strings.Contains(out, "Examples:") {
 				t.Errorf("%q: exit %d, output:\n%s", args, code, out)
 			}
-			if c.Name() != "plan" && c.Name() != "fetch-datahub" &&
+			if c.Name() != "plan" && c.Name() != "fetch-datahub" && c.Name() != "validate" &&
 				(!strings.Contains(out, "--url endpoint") || !strings.Contains(out, "$CLICKHOUSE_URL")) {
 				t.Errorf("%q: usage lacks --url", args)
 			}

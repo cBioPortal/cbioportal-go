@@ -1,0 +1,11 @@
+INFO: meta_clinical_sample.txt: Validation of meta file complete
+
+INFO: meta_study.txt: Validation of meta file complete
+INFO: meta_study.txt: Setting reference genome to human (GRCh37, hg19)
+
+ERROR: data_clinical_sample.txt: line 2: column 2: Empty description field in clinical attribute definition; value encountered: 'NA'
+ERROR: data_clinical_sample.txt: line 3: Invalid data type definition, must be one of [STRING, NUMBER, BOOLEAN]; value encountered: 'TEXT'
+ERROR: data_clinical_sample.txt: line 4: columns [3, 4]: Priority definition should be an integer, and should be greater than or equal to -1; values encountered: ['-2', 'x']
+ERROR: data_clinical_sample.txt: Invalid header comments, file cannot be parsed
+
+ERROR: -: Sample file could not be parsed. Please fix the problems found there first before continuing.

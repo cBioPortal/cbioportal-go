@@ -1,0 +1,5 @@
+cancer_study_identifier: broken_meta
+stable_id: broken_meta_samples
+case_list_name: x
+case_list_description: x
+case_list_ids: S1	S2	S1	S9	S 2	S2

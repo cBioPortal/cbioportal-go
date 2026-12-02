@@ -1,0 +1,10 @@
+cancer_study_identifier: valid_study
+genetic_alteration_type: GENERIC_ASSAY
+generic_assay_type: TREATMENT_RESPONSE
+datatype: LIMIT-VALUE
+stable_id: ic50
+profile_name: treatment_ic50
+profile_description: treatment_ic50
+data_filename: data_treatment_ic50.txt
+show_profile_in_analysis_tab: true
+generic_entity_meta_properties: NAME,DESCRIPTION

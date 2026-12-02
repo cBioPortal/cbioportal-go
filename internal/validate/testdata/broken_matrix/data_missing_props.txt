@@ -1,0 +1,2 @@
+ENTITY_STABLE_ID	S1
+drug_a	1.5

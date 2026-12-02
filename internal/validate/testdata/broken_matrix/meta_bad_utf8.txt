@@ -1,0 +1,8 @@
+cancer_study_identifier: broken_matrix
+genetic_alteration_type: MRNA_EXPRESSION
+datatype: CONTINUOUS
+stable_id: mrna_U133
+show_profile_in_analysis_tab: false
+profile_name: bad_utf8
+profile_description: bad_utf8
+data_filename: data_bad_utf8.txt
