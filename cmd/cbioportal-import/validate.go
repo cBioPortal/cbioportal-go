@@ -41,6 +41,7 @@ The exit status is validateData.py's: 0 valid, 1 errors, 2 not validated,
 	study := fs.StringP("study-directory", "s", "", "the study directory")
 	info := fs.StringP("portal-info-dir", "p", "", "a directory of portal information files (info.json, genes.json, ...)")
 	none := fs.BoolP("no-portal-checks", "n", false, "skip the checks that need the portal's information")
+	strict := fs.BoolP("strict-maf-checks", "m", false, "report the mutation file's allele and validation checks as errors, not warnings")
 	cmd.RunE = func(cmd *cobra.Command, args []string) error {
 		if *study == "" {
 			return cli.Usagef("-s is required")
@@ -48,7 +49,7 @@ The exit status is validateData.py's: 0 valid, 1 errors, 2 not validated,
 		if (*info == "") == !*none {
 			return cli.Usagef("give one of -p and -n")
 		}
-		opts := validate.Options{StudyDir: *study}
+		opts := validate.Options{StudyDir: *study, StrictMAF: *strict}
 		if *info != "" {
 			p, err := validate.LoadPortalInfo(*info)
 			if err != nil {

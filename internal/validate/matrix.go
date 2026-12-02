@@ -356,6 +356,12 @@ func newGenericAssayCategorical(v *validator, m *meta) *featurewise {
 // symbol given), logging what cannot be resolved. ok is false when no gene
 // could be identified.
 func (v *validator) checkGene(a at, symbol, entrez *string) (string, bool) {
+	return v.checkGeneAs(a, symbol, entrez, false)
+}
+
+// checkGeneAs is checkGene; sv leaves out the error for a gene with
+// neither id, as structural variant sites may have none.
+func (v *validator) checkGeneAs(a at, symbol, entrez *string, sv bool) (string, bool) {
 	p := v.portal
 	if symbol != nil {
 		up := strings.ToUpper(*symbol)
@@ -387,7 +393,9 @@ func (v *validator) checkGene(a at, symbol, entrez *string) (string, bool) {
 		entrezInt, entrezBig = intValue(false, digits)
 	}
 	if entrez == nil && symbol == nil {
-		v.log.error(a, "No Entrez gene id or gene symbol provided for gene.")
+		if !sv {
+			v.log.error(a, "No Entrez gene id or gene symbol provided for gene.")
+		}
 		return "", false
 	}
 	if !p.genesKnown() {

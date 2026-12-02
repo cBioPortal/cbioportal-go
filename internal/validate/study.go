@@ -21,6 +21,9 @@ type Options struct {
 	// Portal is the portal information; nil skips the checks that need it
 	// (validateData.py's -n).
 	Portal *Portal
+	// StrictMAF reports the mutation file's allele and validation column
+	// checks as errors instead of warnings (validateData.py's -m).
+	StrictMAF bool
 }
 
 // validator holds the state of one study's validation.
@@ -33,6 +36,18 @@ type validator struct {
 	definedSampleIDs    map[string]bool // nil: unknown
 	definedSampleAttrs  map[string]bool
 	patientsWithSamples map[string]bool
+
+	// profiles are the meta files with a stable_id, in file order:
+	// validateData.py's study_meta_dictionary.
+	profiles    []*meta
+	profileByID map[string]*meta
+	strictMAF   bool
+	// sequenced holds the samples of the _sequenced case list; nil when
+	// there is none.
+	sequenced map[string]bool
+	// samplePanels maps a sample to its mutation gene panel, from the
+	// gene panel matrix.
+	samplePanels map[string]string
 }
 
 // relations collects the meta file fields that link profiles to each
@@ -76,6 +91,9 @@ var Covered = map[string]bool{
 	typeCNADiscrete: true, typeCNALog2: true, typeCNAContinuous: true,
 	typeExpression: true, typeMethylation: true,
 	typeGenericAssayContinuous: true, typeGenericAssayBinary: true, typeGenericAssayCategory: true,
+	typeMutation: true, typeMutationUncalled: true, typeGenePanelMatrix: true, typeMutSig: true,
+	typeSeg: true, typeStructuralVariant: true, typeCNADiscreteLong: true,
+	typeProtein: true, typeCancerType: true,
 }
 
 // Study validates a study directory and writes the messages to w. It
@@ -91,7 +109,7 @@ func Study(opts Options, w io.Writer) (int, error) {
 		p.index()
 		p.entrez = nil
 	}
-	v := &validator{log: newLog(opts.StudyDir), portal: p, dir: opts.StudyDir}
+	v := &validator{log: newLog(opts.StudyDir), portal: p, dir: opts.StudyDir, strictMAF: opts.StrictMAF}
 	if err := v.study(); err != nil {
 		return 2, err
 	}
@@ -159,6 +177,19 @@ func (v *validator) metaFiles() (byType map[string][]dataFile, caseLists map[str
 			} else {
 				stableIDs = append(stableIDs, id)
 			}
+			if v.profileByID == nil {
+				v.profileByID = map[string]*meta{}
+			}
+			if prev, seen := v.profileByID[id]; seen {
+				for i, pm := range v.profiles {
+					if pm == prev {
+						v.profiles[i] = m
+					}
+				}
+			} else {
+				v.profiles = append(v.profiles, m)
+			}
+			v.profileByID[id] = m
 		}
 		if dt, ok := m.get("datatype"); ok {
 			dt = strings.ToLower(dt)
@@ -191,7 +222,7 @@ func (v *validator) metaFiles() (byType map[string][]dataFile, caseLists map[str
 					v.log.error(a.because(strip(g)), "Unknown reference genome defined. Should be one of ['hg19', 'hg38', 'mm10']")
 				} else {
 					v.log.info(a, "Setting reference genome to %s (%s, %s)", info[0], info[1], info[2])
-					v.portal.species = info[0]
+					v.portal.species, v.portal.ncbiBuild = info[0], info[1]
 				}
 			} else {
 				v.log.info(a, "No reference genome specified -- using default (hg19)")
@@ -248,6 +279,22 @@ func (v *validator) newCheck(m *meta) checker {
 		return newGenericAssayBinary(v, m)
 	case typeGenericAssayCategory:
 		return newGenericAssayCategorical(v, m)
+	case typeMutation, typeMutationUncalled:
+		return newMutations(v, m)
+	case typeGenePanelMatrix:
+		return newGenePanelMatrix(v, m)
+	case typeMutSig:
+		return newMutSig(v, m)
+	case typeSeg:
+		return newSeg(v, m)
+	case typeCNADiscreteLong:
+		return newCNALong(v, m)
+	case typeProtein:
+		return newProtein(v, m)
+	case typeCancerType:
+		return newCancerTypes(v, m)
+	case typeStructuralVariant:
+		return newStructuralVariants(v, m)
 	}
 	return &notChecked{newBase(v, m)}
 }
@@ -264,7 +311,7 @@ func (v *validator) validate(c checker) {
 	}
 	v.run(c)
 	if d, ok := c.(*featurewise); ok && d.meta.typ == typeCNADiscrete && d.meta.has("pd_annotations_filename") {
-		v.log.info(inFile(joinPath(v.dir, d.meta.values["pd_annotations_filename"])), "Not checked: the Go validator does not check pd_annotations files yet")
+		v.run(newPDAnnotations(v, d.meta, d.featureLines))
 	}
 }
 
@@ -300,24 +347,20 @@ func (v *validator) study() error {
 	if cancerType == "" {
 		v.log.error(at{}, "Cancer type needs to be defined for a study. Verify that you have a study file and have defined the cancer type correctly.")
 	}
-	cancerTypeFile := false
+	var studyTypes []string
 	if cts, ok := byType[typeCancerType]; ok {
 		if len(cts) > 1 {
 			v.log.error(at{}.because(shortNames(cts)), "Multiple cancer type files detected")
-		} else {
-			cancerTypeFile = true
-			if cts[0].check != nil {
-				v.validate(cts[0].check)
-			}
+		} else if c, ok := cts[0].check.(*cancerTypes); ok {
+			v.validate(c)
+			studyTypes = c.defined
 		}
 	}
 	if _, ok := byType[typeStudy]; !ok {
 		v.log.error(at{}, "No valid study file detected")
 		return nil
 	}
-	// The cancer types a cancer type file defines are not read yet, so
-	// with such a file the study's cancer type is not checked.
-	if p.CancerTypes != nil && !cancerTypeFile && !p.CancerTypes[cancerType] {
+	if p.CancerTypes != nil && !p.CancerTypes[cancerType] && !contains(studyTypes, cancerType) {
 		v.log.error(at{}.because(cancerType), "Cancer type of study is neither known to the portal nor defined in a cancer_type file")
 	}
 
@@ -489,6 +532,12 @@ func (v *validator) caseLists(dir, studyID string, ids map[string]string) {
 			}
 			if strings.Contains(s, " ") {
 				v.log.error(a.because(s), "White space in sample id is not supported")
+			}
+		}
+		if parts := strings.Split(id, "_"); parts[len(parts)-1] == "sequenced" {
+			v.sequenced = map[string]bool{}
+			for _, s := range unique {
+				v.sequenced[s] = true
 			}
 		}
 	}

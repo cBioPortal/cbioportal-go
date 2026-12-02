@@ -15,15 +15,18 @@ import (
 // skipped.
 type Portal struct {
 	CancerTypes    map[string]bool
-	HugoEntrez     map[string][]int64 // upper-case symbol → Entrez ids
+	cancerTypeInfo map[string]map[string]any // the portal's record of each cancer type
+	HugoEntrez     map[string][]int64        // upper-case symbol → Entrez ids
 	AliasEntrez    map[string][]int64
 	GeneSets       []string
 	GenesetVersion *string
 	genePanels     map[string]bool
+	panelGenes     map[string]map[int64]bool // panel id → Entrez ids
 	entrez         map[int64]bool
 
 	// Reference genome settings, from the study's meta file.
-	species string
+	species   string
+	ncbiBuild string
 }
 
 // LoadPortalInfo reads a directory of portal information files, the ones
@@ -47,15 +50,16 @@ func LoadPortalInfo(dir string) (*Portal, error) {
 		}
 		return true, nil
 	}
-	var types []struct {
-		ID string `json:"cancerTypeId"`
-	}
+	var types []map[string]any
 	if ok, err := read("cancer-types", &types); err != nil {
 		return nil, err
 	} else if ok && types != nil {
 		p.CancerTypes = map[string]bool{}
+		p.cancerTypeInfo = map[string]map[string]any{}
 		for _, t := range types {
-			p.CancerTypes[t.ID] = true
+			id, _ := t["cancerTypeId"].(string)
+			p.CancerTypes[id] = true
+			p.cancerTypeInfo[id] = t
 		}
 	}
 	symbolMap := func(name, key string) (map[string][]int64, error) {
@@ -99,14 +103,23 @@ func LoadPortalInfo(dir string) (*Portal, error) {
 		p.GenesetVersion = &s
 	}
 	var panels []struct {
-		ID string `json:"genePanelId"`
+		ID    string `json:"genePanelId"`
+		Genes []struct {
+			Entrez int64 `json:"entrezGeneId"`
+		} `json:"genes"`
 	}
 	if ok, err := read("gene-panels", &panels); err != nil {
 		return nil, err
 	} else if ok && panels != nil {
 		p.genePanels = map[string]bool{}
+		p.panelGenes = map[string]map[int64]bool{}
 		for _, g := range panels {
 			p.genePanels[g.ID] = true
+			genes := map[int64]bool{}
+			for _, e := range g.Genes {
+				genes[e.Entrez] = true
+			}
+			p.panelGenes[g.ID] = genes
 		}
 	}
 	var info any
@@ -149,6 +162,7 @@ func (p *Portal) index() {
 		}
 	}
 	p.species = "human"
+	p.ncbiBuild = "GRCh37"
 }
 
 // genesKnown reports whether gene identifiers can be checked.

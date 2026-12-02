@@ -125,6 +125,7 @@ type Log struct {
 	max      Level
 	any      bool
 	counter  *lineCounter
+	errors   int // messages at level Error and above
 }
 
 func newLog(studyDir string) *Log {
@@ -138,6 +139,9 @@ func (l *Log) add(level Level, a at, format string, args ...any) {
 	}
 	if !l.any || level > l.max {
 		l.max, l.any = level, true
+	}
+	if level >= Error {
+		l.errors++
 	}
 	if l.counter != nil && a.hasLine {
 		switch level {
