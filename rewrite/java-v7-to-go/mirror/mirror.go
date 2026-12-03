@@ -24,9 +24,10 @@
 //     studies or rows than Config.Limits allow;
 //  6. records the production snapshot it was built from in
 //     <PREFIX>_<color>_ref._go_mirror_source and writes <WORKDIR>/state.env
-//     (CBIOPORTAL_DB, CBIOPORTAL_RAW_DB, CBIOPORTAL_REF_DB) for the step that
-//     switches the API over. When nothing is rebuilt, state.env names the
-//     served databases, so that step changes nothing.
+//     (CBIOPORTAL_DB, CBIOPORTAL_RAW_DB, CBIOPORTAL_REF_DB, SOURCE_SNAPSHOT)
+//     for the step that switches the API over. When nothing is rebuilt,
+//     state.env names the served databases and the snapshot they were built
+//     from, so that step changes nothing.
 //
 // Before step 3 it checks that production's database exists and that the
 // tables the build reads hold rows. A refused build is recorded in
@@ -214,19 +215,23 @@ type Plan struct {
 	Build            bool   // false: keep the served databases
 	Reason           string // why
 	DB, RawDB, RefDB string // the databases to build (or, when not building, those served)
+	// Snapshot is the production snapshot DB holds once the run is done:
+	// the source's for a build, the one recorded for kept databases ("" when
+	// none was recorded).
+	Snapshot string
 }
 
 // Decide plans a run from the source and the snapshot the served databases
 // were built from (builtFrom, "" when unknown).
 func Decide(cfg Config, src Source, builtFrom string) Plan {
 	if cfg.TargetDB != "" {
-		return Plan{Build: true, Reason: "building into " + cfg.TargetDB, DB: cfg.TargetDB, RawDB: cfg.TargetDB + "_raw", RefDB: cfg.TargetDB + "_ref"}
+		return Plan{Build: true, Reason: "building into " + cfg.TargetDB, DB: cfg.TargetDB, RawDB: cfg.TargetDB + "_raw", RefDB: cfg.TargetDB + "_ref", Snapshot: src.Snapshot}
 	}
 	blue, green := cfg.Prefix+"_blue", cfg.Prefix+"_green"
 	color := blue
 	switch cfg.ActiveDB {
 	case blue, green:
-		keep := Plan{DB: cfg.ActiveDB, RawDB: cfg.ActiveDB + "_raw", RefDB: cfg.ActiveDB + "_ref"}
+		keep := Plan{DB: cfg.ActiveDB, RawDB: cfg.ActiveDB + "_raw", RefDB: cfg.ActiveDB + "_ref", Snapshot: builtFrom}
 		if src.Status != "complete" {
 			keep.Reason = fmt.Sprintf("production import in progress (status=%s)", src.Status)
 			return keep
@@ -238,11 +243,11 @@ func Decide(cfg Config, src Source, builtFrom string) Plan {
 		if cfg.ActiveDB == blue {
 			color = green
 		}
-		p := Plan{Build: true, DB: color, RawDB: color + "_raw", RefDB: color + "_ref"}
+		p := Plan{Build: true, DB: color, RawDB: color + "_raw", RefDB: color + "_ref", Snapshot: src.Snapshot}
 		p.Reason = fmt.Sprintf("served databases built from '%s'; rebuilding from %s into %s", orUnknown(builtFrom), src.Snapshot, color)
 		return p
 	}
-	return Plan{Build: true, DB: color, RawDB: color + "_raw", RefDB: color + "_ref",
+	return Plan{Build: true, DB: color, RawDB: color + "_raw", RefDB: color + "_ref", Snapshot: src.Snapshot,
 		Reason: fmt.Sprintf("active='%s': bootstrapping into %s", cfg.ActiveDB, color)}
 }
 
@@ -341,8 +346,10 @@ func (r *Runner) Run(ctx context.Context) (Plan, error) {
 		r.Logf("production color=%s, status=%s, last import completed %s; www serves %s", f[0], f[1], f[2], orUnknown(r.Cfg.LiveColor))
 	}
 
+	// The snapshot the served databases were built from decides whether
+	// to rebuild, and is what state.env reports when they stay served.
 	builtFrom := ""
-	if r.Cfg.TargetDB == "" && (r.Cfg.ActiveDB == r.Cfg.Prefix+"_blue" || r.Cfg.ActiveDB == r.Cfg.Prefix+"_green") && src.Status == "complete" {
+	if r.Cfg.TargetDB == "" && (r.Cfg.ActiveDB == r.Cfg.Prefix+"_blue" || r.Cfg.ActiveDB == r.Cfg.Prefix+"_green") {
 		var err error
 		if builtFrom, err = r.builtFrom(q, r.Cfg.ActiveDB+"_ref"); err != nil {
 			return Plan{}, err
@@ -362,8 +369,8 @@ func (r *Runner) Run(ctx context.Context) (Plan, error) {
 			return plan, err
 		}
 		if !won {
-			keep := Plan{DB: r.Cfg.ActiveDB, RawDB: r.Cfg.ActiveDB + "_raw", RefDB: r.Cfg.ActiveDB + "_ref",
-				Reason: "another run is building " + plan.DB}
+			keep := r.keep(builtFrom)
+			keep.Reason = "another run is building " + plan.DB
 			r.Logf("%s", keep.Reason)
 			return keep, r.writeState(keep)
 		}
@@ -373,7 +380,7 @@ func (r *Runner) Run(ctx context.Context) (Plan, error) {
 		if built, err := r.builtFrom(q, plan.RefDB); err != nil {
 			return plan, err
 		} else if src.current(built) {
-			plan.Build, plan.Reason = false, fmt.Sprintf("%s already built from %s; switching to it", plan.DB, src.Snapshot)
+			plan.Build, plan.Snapshot, plan.Reason = false, built, fmt.Sprintf("%s already built from %s; switching to it", plan.DB, src.Snapshot)
 			r.Logf("%s", plan.Reason)
 			return plan, r.writeState(plan)
 		}
@@ -382,7 +389,7 @@ func (r *Runner) Run(ctx context.Context) (Plan, error) {
 		if refused, reason, err := r.refused(q, plan.RefDB); err != nil {
 			return plan, err
 		} else if src.current(refused) && !r.Cfg.AllowShrink {
-			if err := r.writeState(r.keep()); err != nil {
+			if err := r.writeState(r.keep(builtFrom)); err != nil {
 				return plan, err
 			}
 			return plan, fmt.Errorf("a build of %s was refused earlier (%s); keeping %s. Set MIRROR_ALLOW_SHRINK=1 to serve it anyway",
@@ -464,7 +471,7 @@ func (r *Runner) Run(ctx context.Context) (Plan, error) {
 	// 5) Compare with the served build, unless there is none (bootstrap,
 	//    or a fixed TARGET_DB).
 	if r.Cfg.TargetDB == "" && plan.DB != r.Cfg.ActiveDB && (r.Cfg.ActiveDB == r.Cfg.Prefix+"_blue" || r.Cfg.ActiveDB == r.Cfg.Prefix+"_green") {
-		if err := r.compare(q, plan, src); err != nil {
+		if err := r.compare(q, plan, src, builtFrom); err != nil {
 			return plan, err
 		}
 	}
@@ -546,9 +553,10 @@ func (r *Runner) refused(q retrying, refDB string) (snapshot, reason string, err
 	return snapshot, reason, nil
 }
 
-// keep is the plan that leaves the served databases in place.
-func (r *Runner) keep() Plan {
-	return Plan{DB: r.Cfg.ActiveDB, RawDB: r.Cfg.ActiveDB + "_raw", RefDB: r.Cfg.ActiveDB + "_ref"}
+// keep is the plan that leaves the served databases, built from snapshot
+// builtFrom, in place.
+func (r *Runner) keep(builtFrom string) Plan {
+	return Plan{DB: r.Cfg.ActiveDB, RawDB: r.Cfg.ActiveDB + "_raw", RefDB: r.Cfg.ActiveDB + "_ref", Snapshot: builtFrom}
 }
 
 // checkSource fails when production's database db is missing, or a table
@@ -643,9 +651,10 @@ func (r *Runner) counts(q retrying, db string) (Counts, error) {
 }
 
 // compare refuses plan's build when it shrank beyond the limits against
-// the served build: it records the refusal, keeps the served databases and
-// fails. With AllowShrink it only logs what shrank.
-func (r *Runner) compare(q retrying, plan Plan, src Source) error {
+// the served build (built from snapshot builtFrom): it records the refusal,
+// keeps the served databases and fails. With AllowShrink it only logs what
+// shrank.
+func (r *Runner) compare(q retrying, plan Plan, src Source, builtFrom string) error {
 	served, err := r.counts(q, r.Cfg.ActiveDB)
 	if err != nil {
 		return err
@@ -674,7 +683,7 @@ func (r *Runner) compare(q retrying, plan Plan, src Source) error {
 	if _, err := q.query(fmt.Sprintf("INSERT INTO `%s`.%s (snapshot, reason) VALUES ('%s', '%s')", plan.RefDB, refusedTable, ch.SQLLit(src.Snapshot), ch.SQLLit(reason))); err != nil {
 		return err
 	}
-	if err := r.writeState(r.keep()); err != nil {
+	if err := r.writeState(r.keep(builtFrom)); err != nil {
 		return err
 	}
 	return fmt.Errorf("refusing to serve %s, built from %s: it shrank against %s: %s. %s stays served; set MIRROR_ALLOW_SHRINK=1 to serve it anyway",
@@ -714,13 +723,30 @@ func lines(s string) []string {
 	return out
 }
 
-// writeState writes <Workdir>/state.env with the databases to serve.
+// writeState writes <Workdir>/state.env with the databases to serve and
+// the production snapshot they hold.
 func (r *Runner) writeState(p Plan) error {
 	if err := os.MkdirAll(r.Cfg.Workdir, 0o755); err != nil {
 		return err
 	}
-	return os.WriteFile(filepath.Join(r.Cfg.Workdir, "state.env"),
-		[]byte(fmt.Sprintf("CBIOPORTAL_DB=%s\nCBIOPORTAL_RAW_DB=%s\nCBIOPORTAL_REF_DB=%s\n", p.DB, p.RawDB, p.RefDB)), 0o644)
+	return os.WriteFile(filepath.Join(r.Cfg.Workdir, "state.env"), []byte(stateEnv(p)), 0o644)
+}
+
+// stateEnv is state.env's content, a file the next step sources with sh.
+// SOURCE_SNAPSHOT is the plan's snapshot: "<color> <completed at>" (or
+// "<color> (live; ...)" when production's last import was not swapped in),
+// so its first word is the production color go serves; after a run from a
+// fixed SRC_DB it is that database's name, and "" when unknown. It is
+// single-quoted, with quotes, backslashes and control characters replaced
+// by "_", so it is also safe inside a JSON string.
+func stateEnv(p Plan) string {
+	snapshot := strings.Map(func(c rune) rune {
+		if c == '\'' || c == '"' || c == '\\' || c < ' ' || c == 0x7f {
+			return '_'
+		}
+		return c
+	}, p.Snapshot)
+	return fmt.Sprintf("CBIOPORTAL_DB=%s\nCBIOPORTAL_RAW_DB=%s\nCBIOPORTAL_REF_DB=%s\nSOURCE_SNAPSHOT='%s'\n", p.DB, p.RawDB, p.RefDB, snapshot)
 }
 
 // Command is `cbioportal-rewrite-test java-v7-to-go mirror`.

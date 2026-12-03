@@ -282,6 +282,9 @@ the LibreChat copy job:
    `CBIOPORTAL_REF_DB`) to the step that switches `cbioportal-go-active` to
    the new copy. The API reads the three databases as they are (`-db`,
    `-raw-db`, `-ref-db`).
+8. It also passes `SOURCE_SNAPSHOT`, which says which production import the
+   served copy holds. That step writes it into `cbioportal-go-active` too.
+   See [Which import go serves](#which-import-go-serves).
 
 A build takes about 5 minutes. The CronJob `cbioportal-go-mirror` runs every
 hour, and also right after each production switch. The public color swap sets
@@ -290,6 +293,30 @@ an import complete. [Reloader](https://github.com/stakater/Reloader) watches
 that ConfigMap and starts a Job from the CronJob's template when it changes. So
 go follows each import within minutes. The hourly run retries a rebuild that
 failed with an error, but not one the safety checks refused.
+
+#### Which import go serves
+
+`SOURCE_SNAPSHOT` in the `cbioportal-go-active` ConfigMap names the
+production import go serves. Production's import pipeline reads it before an
+import, to check that go follows the color that www serves. Its first word is
+always the production color (`blue` or `green`). The rest says which import
+of that color it is:
+
+| Value | Meaning |
+| --- | --- |
+| `green 2026-11-24 08:32:30` | go serves green's import that finished at that time (UTC). |
+| `green (live; blue import of 2026-11-24 08:32:30 not swapped in)` | go serves green. An import into blue finished, but www was not switched to it. |
+| a database name | someone ran the mirror by hand with a fixed `SRC_DB`. |
+| empty | the served copy has no record of its import. |
+
+When a run keeps the copy go serves, the value names the import that copy
+was built from. This happens when nothing is new, while an import is
+running, when another run is building, and when a new copy is refused. So
+after a refused copy, go's value still names the older import, and a check
+against the live color shows that go is behind.
+
+The mirror writes the value in single quotes, so the next step can read the
+file with `sh`. Quotes, backslashes and control characters become `_`.
 
 #### Safety checks
 

@@ -72,6 +72,58 @@ func TestLiveSource(t *testing.T) {
 	}
 }
 
+// TestPlanSnapshot pins the snapshot state.env reports: the source's for a
+// build, the served databases' own when they stay served.
+func TestPlanSnapshot(t *testing.T) {
+	cfg := Config{Prefix: "go", ActiveDB: "go_green"}
+	served := "green 2026-11-18 12:00:00"
+	tests := []struct {
+		name      string
+		cfg       Config
+		src       Source
+		builtFrom string
+		want      string
+	}{
+		{"new import", cfg, Source{Status: "complete", Snapshot: "blue 2026-11-24 08:32:30"}, served, "blue 2026-11-24 08:32:30"},
+		{"already built", cfg, Source{Status: "complete", Snapshot: served}, served, served},
+		{"import running", cfg, Source{Status: "running", Snapshot: "blue 2026-11-24 08:32:30"}, served, served},
+		{"import running, nothing recorded", cfg, Source{Status: "running"}, "", ""},
+		{"live color, import not swapped in", cfg, liveSource("p_", "blue", "complete", "2026-11-24 08:32:30", "green"), served, served},
+		{"swap the mirror has not followed", cfg, liveSource("p_", "blue", "complete", "2026-11-24 08:32:30", "blue"), served, "blue 2026-11-24 08:32:30"},
+		{"bootstrap", Config{Prefix: "go"}, Source{Status: "complete", Snapshot: served}, "", served},
+		{"fixed source", cfg, Source{Status: "complete", Snapshot: "some_db"}, served, "some_db"},
+		{"fixed target", Config{Prefix: "go", TargetDB: "pr42"}, Source{Status: "complete", Snapshot: served}, "", served},
+	}
+	for _, tt := range tests {
+		if p := Decide(tt.cfg, tt.src, tt.builtFrom); p.Snapshot != tt.want {
+			t.Errorf("%s: snapshot %q, want %q", tt.name, p.Snapshot, tt.want)
+		}
+	}
+	r := &Runner{Cfg: cfg}
+	if k := r.keep(served); k.Snapshot != served || k.DB != "go_green" {
+		t.Errorf("keep: %+v", k)
+	}
+}
+
+// TestStateEnv pins state.env's format: sourced by sh, its snapshot
+// pasted into a JSON string.
+func TestStateEnv(t *testing.T) {
+	p := Plan{DB: "go_blue", RawDB: "go_blue_raw", RefDB: "go_blue_ref", Snapshot: "green (live; blue import of 2026-11-24 08:32:30 not swapped in)"}
+	want := "CBIOPORTAL_DB=go_blue\nCBIOPORTAL_RAW_DB=go_blue_raw\nCBIOPORTAL_REF_DB=go_blue_ref\n" +
+		"SOURCE_SNAPSHOT='green (live; blue import of 2026-11-24 08:32:30 not swapped in)'\n"
+	if got := stateEnv(p); got != want {
+		t.Errorf("state.env:\n%s\nwant:\n%s", got, want)
+	}
+	p.Snapshot = "a'b\"c\\d\ne"
+	if got := stateEnv(p); !strings.HasSuffix(got, "SOURCE_SNAPSHOT='a_b_c_d_e'\n") {
+		t.Errorf("unsafe characters: %s", got)
+	}
+	p.Snapshot = ""
+	if got := stateEnv(p); !strings.HasSuffix(got, "SOURCE_SNAPSHOT=''\n") {
+		t.Errorf("unknown snapshot: %s", got)
+	}
+}
+
 func TestCloned(t *testing.T) {
 	for table, want := range map[string]bool{
 		"mutation": true, "sample_derived": true, "cancer_study": true,
@@ -176,7 +228,8 @@ func TestLiveMirror(t *testing.T) {
 	if s := exec("SELECT any(snapshot) FROM `" + p + "_go_green_ref`._go_mirror_source"); s != "green 2026-10-08 14:00:00" {
 		t.Errorf("recorded snapshot %q", s)
 	}
-	if !strings.Contains(state(), "CBIOPORTAL_DB="+p+"_go_green\n") {
+	if !strings.Contains(state(), "CBIOPORTAL_DB="+p+"_go_green\n") ||
+		!strings.Contains(state(), "SOURCE_SNAPSHOT='green 2026-10-08 14:00:00'\n") {
 		t.Errorf("state.env: %s", state())
 	}
 
@@ -188,12 +241,14 @@ func TestLiveMirror(t *testing.T) {
 
 	// A new import that is still running is waited for.
 	exec("ALTER TABLE `" + p + "_mgmt`.update_status UPDATE update_process_status = 'running', time_of_last_update_process_completion = '2026-10-09 14:00:00' WHERE 1 SETTINGS mutations_sync = 2")
-	if plan = run(p + "_go_green"); plan.Build || builds != 1 {
-		t.Errorf("running import: %+v", plan)
+	if plan = run(p + "_go_green"); plan.Build || builds != 1 ||
+		!strings.Contains(state(), "SOURCE_SNAPSHOT='green 2026-10-08 14:00:00'\n") {
+		t.Errorf("running import: %+v, state %s", plan, state())
 	}
 	exec("ALTER TABLE `" + p + "_mgmt`.update_status UPDATE update_process_status = 'complete' WHERE 1 SETTINGS mutations_sync = 2")
-	if plan = run(p + "_go_green"); !plan.Build || plan.DB != p+"_go_blue" || builds != 2 {
-		t.Errorf("completed import: %+v", plan)
+	if plan = run(p + "_go_green"); !plan.Build || plan.DB != p+"_go_blue" || builds != 2 ||
+		!strings.Contains(state(), "SOURCE_SNAPSHOT='green 2026-10-09 14:00:00'\n") {
+		t.Errorf("completed import: %+v, state %s", plan, state())
 	}
 	if n := exec("SELECT count() FROM system.tables WHERE database = '" + p + "_go_blue_ref' AND name = '_go_mirror_lock'"); n != "0" {
 		t.Errorf("the lock outlived the run")
@@ -202,7 +257,8 @@ func TestLiveMirror(t *testing.T) {
 	// A run that starts before the pointer moves to blue finds blue built
 	// from this import: it switches without building.
 	if plan = run(p + "_go_green"); plan.Build || plan.DB != p+"_go_blue" || builds != 2 ||
-		!strings.Contains(state(), "CBIOPORTAL_DB="+p+"_go_blue\n") {
+		!strings.Contains(state(), "CBIOPORTAL_DB="+p+"_go_blue\n") ||
+		!strings.Contains(state(), "SOURCE_SNAPSHOT='green 2026-10-09 14:00:00'\n") {
 		t.Errorf("already built: %+v, %d builds, state %s", plan, builds, state())
 	}
 
@@ -210,8 +266,9 @@ func TestLiveMirror(t *testing.T) {
 	exec("ALTER TABLE `" + p + "_mgmt`.update_status UPDATE time_of_last_update_process_completion = '2026-10-10 14:00:00' WHERE 1 SETTINGS mutations_sync = 2")
 	exec("CREATE TABLE `" + p + "_go_green_ref`._go_mirror_lock (id String, started DateTime64(3) DEFAULT now64(3)) ENGINE = MergeTree ORDER BY tuple()")
 	exec("INSERT INTO `" + p + "_go_green_ref`._go_mirror_lock (id) VALUES ('other')")
-	if plan = run(p + "_go_blue"); plan.Build || plan.DB != p+"_go_blue" || builds != 2 {
-		t.Errorf("locked: %+v, %d builds", plan, builds)
+	if plan = run(p + "_go_blue"); plan.Build || plan.DB != p+"_go_blue" || builds != 2 ||
+		!strings.Contains(state(), "SOURCE_SNAPSHOT='green 2026-10-09 14:00:00'\n") {
+		t.Errorf("locked: %+v, %d builds, state %s", plan, builds, state())
 	}
 	// A lock older than a run's deadline belongs to a run that died.
 	exec("ALTER TABLE `" + p + "_go_green_ref`._go_mirror_lock UPDATE started = now64(3) - INTERVAL 3 HOUR WHERE id = 'other' SETTINGS mutations_sync = 2")
@@ -224,15 +281,17 @@ func TestLiveMirror(t *testing.T) {
 	exec("ALTER TABLE `" + p + "_mgmt`.update_status UPDATE time_of_last_update_process_completion = '2026-10-11 14:00:00' WHERE 1 SETTINGS mutations_sync = 2")
 	exec("ALTER TABLE `" + p + "_prod_green`.genetic_alteration_derived DELETE WHERE id = 2 SETTINGS mutations_sync = 2")
 	if _, err := try(p+"_go_green", false); err == nil || !strings.Contains(err.Error(), "genetic_alteration_derived: 1 rows, down from 2") ||
-		builds != 4 || !strings.Contains(state(), "CBIOPORTAL_DB="+p+"_go_green\n") {
+		builds != 4 || !strings.Contains(state(), "CBIOPORTAL_DB="+p+"_go_green\n") ||
+		!strings.Contains(state(), "SOURCE_SNAPSHOT='green 2026-10-10 14:00:00'\n") {
 		t.Errorf("shrunk import: err %v, %d builds, state %s", err, builds, state())
 	}
 	if s := exec("SELECT count() FROM system.tables WHERE database = '" + p + "_go_blue_ref' AND name = '_go_mirror_source'"); s != "0" {
 		t.Errorf("the refused build was recorded as built")
 	}
 	// The next run refuses that import again without building it.
-	if _, err := try(p+"_go_green", false); err == nil || !strings.Contains(err.Error(), "refused earlier") || builds != 4 {
-		t.Errorf("refused import again: err %v, %d builds", err, builds)
+	if _, err := try(p+"_go_green", false); err == nil || !strings.Contains(err.Error(), "refused earlier") || builds != 4 ||
+		!strings.Contains(state(), "SOURCE_SNAPSHOT='green 2026-10-10 14:00:00'\n") {
+		t.Errorf("refused import again: err %v, %d builds, state %s", err, builds, state())
 	}
 	// MIRROR_ALLOW_SHRINK serves it.
 	if plan, err := try(p+"_go_green", true); err != nil || !plan.Build || plan.DB != p+"_go_blue" || builds != 5 ||
