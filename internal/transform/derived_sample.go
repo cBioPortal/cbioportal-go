@@ -56,8 +56,10 @@ LEFT JOIN (
 // carry only the (id, attr_id, attr_value) rows that have a value. Sample-level
 // rows set sample_unique_id and resolve patient_unique_id via the target-DB `sample` view;
 // patient-level rows leave sample_unique_id empty, matching prod's INSERT.
+// Each row also stores its value's number, bound and NA flag
+// (clinicalValueColumnsSQL), which the study-view filters and counts read.
 func clinicalDataDerivedSQL(rawDB, refDB, targetDB string) string {
-	return inTarget(targetDB, `SELECT
+	return inTarget(targetDB, `SELECT *, `+clinicalValueColumnsSQL("attribute_value")+` FROM (SELECT
   toInt32(s.internal_id) AS internal_id,
   concat(cse.study_id, '_', cse.sample_id) AS sample_unique_id,
   concat(cse.study_id, '_', s.patient_id) AS patient_unique_id,
@@ -77,7 +79,7 @@ SELECT
   cpa.study_id AS cancer_study_identifier,
   'patient' AS type
 FROM {{target}}.clinical_patient cpa
-LEFT JOIN {{target}}.patient p ON cpa.study_id = p.study_id AND cpa.patient_id = p.patient_id`)
+LEFT JOIN {{target}}.patient p ON cpa.study_id = p.study_id AND cpa.patient_id = p.patient_id)`)
 }
 
 // inTarget substitutes the transform target database for the {{target}}

@@ -271,7 +271,7 @@ func (s Server) clinicalDataCounts(f studyViewFilter, attrIDs []string) ([]Clini
 		}
 	}
 	filtered := s.filterSQL(args, f)
-	notNA := "NOT " + isNASQL("attribute_value")
+	notNA := "NOT " + s.clinicalValueCols().na
 	sc := f.scope()
 	clinical, samples := sc.From(args, core.TClinicalDataDerived), sc.From(args, core.TSampleDerived)
 	type countRow struct {

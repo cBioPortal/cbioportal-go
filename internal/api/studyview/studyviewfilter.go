@@ -10,6 +10,7 @@ import (
 
 	"github.com/cbioportal/cbioportal-go/internal/api/core"
 	ch "github.com/cbioportal/cbioportal-go/internal/clickhouse"
+	"github.com/cbioportal/cbioportal-go/internal/transform"
 )
 
 // studyViewFilter mirrors cBioPortal's StudyViewFilter. The sample set it
@@ -401,20 +402,26 @@ func (c filterCompiler) sampleTreatments(f *andedTreatmentFilters) []string {
 }
 
 // isNASQL matches the NA spellings (and the empty string) of a stored value.
-// upper, not upperUTF8: the spellings are ASCII, and chDB's macOS engine
-// has no upperUTF8 (it is built without ICU).
-func isNASQL(col string) string {
-	return fmt.Sprintf("(%[1]s = '' OR upper(%[1]s) IN ('NA', 'NAN', 'N/A'))", col)
+func isNASQL(col string) string { return transform.IsNASQL(col) }
+
+// valueCols names how a numeric filter reads a stored value: the text
+// itself, its number, which way it is open (transform.ValueBoundSQL) and
+// whether it is NA. Each is a column or an expression over the text.
+type valueCols struct{ text, num, bound, na string }
+
+// computedValueCols reads a text column, working out the rest per row.
+func computedValueCols(text string) valueCols {
+	return valueCols{text, transform.NumericValueSQL(text), transform.ValueBoundSQL(text), transform.IsNASQL(text)}
 }
 
-// castFloatSQL parses a stored numeric value, honouring the range operators
-// (<, <=, >, >=) the way cBioPortal bins them; non-numeric values yield NULL.
-func castFloatSQL(col string) string {
-	return fmt.Sprintf("multiIf(NOT match(%[1]s, '^[><]?=?[-+]?[0-9]*[.,]?[0-9]+$'), NULL, "+
-		"startsWith(%[1]s, '<=') OR startsWith(%[1]s, '>='), toFloat64OrNull(substr(%[1]s, 3)), "+
-		"startsWith(%[1]s, '<'), toFloat64OrNull(substr(%[1]s, 2)) - exp(-10), "+
-		"startsWith(%[1]s, '>'), toFloat64OrNull(substr(%[1]s, 2)) + exp(-10), "+
-		"toFloat64OrNull(%[1]s))", col)
+// clinicalValueCols reads clinical_data_derived: its stored number, bound
+// and NA columns, or, in a database built without them, the same values
+// worked out from attribute_value.
+func (s Server) clinicalValueCols() valueCols {
+	if s.ModelHasColumn("clinical_data_derived", "is_na") {
+		return valueCols{"attribute_value", "attribute_value_num", "attribute_value_bound", "is_na"}
+	}
+	return computedValueCols("attribute_value")
 }
 
 // numLit renders a JSON number as a SQL float literal.
@@ -427,32 +434,34 @@ func numLit(n *json.Number) string {
 
 // numericalValuesSQL is the OR over the selected values of a numeric chart:
 // categorical special values match case-insensitively, ranges are (start, end].
-func numericalValuesSQL(a *core.SQLArgs, col string, values []dataFilterValue) string {
+// A range with only a start also takes values open upwards (">5"), one with
+// only an end values open downwards ("<5"), and one with both neither.
+func numericalValuesSQL(a *core.SQLArgs, col valueCols, values []dataFilterValue) string {
 	var ors []string
 	for _, v := range values {
 		conds := []string{}
 		if v.isNA() {
-			conds = append(conds, isNASQL(col))
+			conds = append(conds, col.na)
 		}
 		if v.Value != nil {
-			conds = append(conds, fmt.Sprintf("%s ILIKE %s", col, a.Str(*v.Value)))
+			conds = append(conds, fmt.Sprintf("%s ILIKE %s", col.text, a.Str(*v.Value)))
 		}
 		switch {
 		case v.Start != nil && v.End == nil:
-			conds = append(conds, fmt.Sprintf("match(%s, '^>?=?[-+]?[0-9]*[.,]?[0-9]+$')", col))
+			conds = append(conds, fmt.Sprintf("%s >= 0", col.bound))
 		case v.Start == nil && v.End != nil:
-			conds = append(conds, fmt.Sprintf("match(%s, '^<?=?[-+]?[0-9]*[.,]?[0-9]+$')", col))
+			conds = append(conds, fmt.Sprintf("%s <= 0", col.bound))
 		case v.Start != nil && v.End != nil:
-			conds = append(conds, fmt.Sprintf("match(%s, '^[-+]?[0-9]*[.,]?[0-9]+$')", col))
+			conds = append(conds, fmt.Sprintf("%s = 0", col.bound))
 		}
 		if v.Start != nil && v.End != nil && numLit(v.Start) == numLit(v.End) {
-			conds = append(conds, fmt.Sprintf("abs(%s - %s) < exp(-11)", castFloatSQL(col), numLit(v.Start)))
+			conds = append(conds, fmt.Sprintf("abs(%s - %s) < exp(-11)", col.num, numLit(v.Start)))
 		} else {
 			if v.Start != nil {
-				conds = append(conds, fmt.Sprintf("%s > %s", castFloatSQL(col), numLit(v.Start)))
+				conds = append(conds, fmt.Sprintf("%s > %s", col.num, numLit(v.Start)))
 			}
 			if v.End != nil {
-				conds = append(conds, fmt.Sprintf("%s <= %s", castFloatSQL(col), numLit(v.End)))
+				conds = append(conds, fmt.Sprintf("%s <= %s", col.num, numLit(v.End)))
 			}
 		}
 		if len(conds) == 0 {
@@ -497,6 +506,7 @@ func (c filterCompiler) clinicalData(f clinicalDataFilter) string {
 	attr := c.a.Str(f.AttributeID)
 	categorical := isCategorical(f.Values)
 	na, rest := splitNA(f.Values)
+	vc := c.s.clinicalValueCols()
 	var ors []string
 	for _, lvl := range []struct{ typ, col, flag string }{
 		{"sample", "sample_unique_id", "0"}, {"patient", "patient_unique_id", "1"},
@@ -519,14 +529,14 @@ func (c filterCompiler) clinicalData(f clinicalDataFilter) string {
 				match = strings.Join(vals, " OR ")
 			}
 		} else if len(rest) > 0 {
-			match = numericalValuesSQL(c.a, "attribute_value", rest)
+			match = numericalValuesSQL(c.a, vc, rest)
 		}
 		if match != "" {
 			ors = append(ors, fmt.Sprintf("%s IN (%s AND (%s))", lvl.col, data, match))
 		}
 		if na {
 			ors = append(ors, fmt.Sprintf("(cancer_study_identifier IN (%s) AND %s NOT IN (%s AND NOT %s))",
-				studiesWithAttr, lvl.col, data, isNASQL("attribute_value")))
+				studiesWithAttr, lvl.col, data, vc.na))
 		}
 	}
 	if na {
@@ -561,7 +571,7 @@ func (c filterCompiler) genomicData(g genomicDataFilter) string {
 		}
 	} else if len(rest) > 0 {
 		ors = append(ors, fmt.Sprintf("sample_unique_id IN (%s AND (%s))", src,
-			numericalValuesSQL(c.a, "assumeNotNull(alteration_value)", rest)))
+			numericalValuesSQL(c.a, computedValueCols("assumeNotNull(alteration_value)"), rest)))
 	}
 	if len(ors) == 0 {
 		return core.FalseClause
@@ -604,7 +614,7 @@ func (c filterCompiler) genericAssayData(g genericAssayDataFilter) string {
 	}
 	if numeric && len(rest) > 0 {
 		ors = append(ors, fmt.Sprintf("%s IN (%s AND datatype = 'LIMIT-VALUE' AND NOT %s AND (%s))",
-			col, src, isNASQL("value"), numericalValuesSQL(c.a, "value", rest)))
+			col, src, isNASQL("value"), numericalValuesSQL(c.a, computedValueCols("value"), rest)))
 	} else if !numeric {
 		var vals []string
 		for _, v := range rest {

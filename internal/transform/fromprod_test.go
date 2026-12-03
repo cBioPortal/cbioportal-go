@@ -47,3 +47,16 @@ func TestFromProdSteps(t *testing.T) {
 		}
 	}
 }
+
+// TestFromProdClinicalValueColumns: production columns named like the
+// value columns go stores are replaced by go's own.
+func TestFromProdClinicalValueColumns(t *testing.T) {
+	b := &prodBuilder{p: "`P`", t: "`T`", r: "`R`"}
+	if sql := b.clinicalDataDerived().sql; strings.Contains(sql, "EXCEPT") || !strings.Contains(sql, " AS is_na") {
+		t.Errorf("without production value columns: %s", sql)
+	}
+	b.clinicalValueColumns = []string{"attribute_value_num", "is_na"}
+	if sql := b.clinicalDataDerived().sql; !strings.HasPrefix(sql, "SELECT * EXCEPT (attribute_value_num, is_na), ") {
+		t.Errorf("with production value columns: %s", sql)
+	}
+}

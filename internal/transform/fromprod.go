@@ -38,6 +38,13 @@ func ApplyFromProd(base *ch.Client, prodDB, rawDB, targetDB string) ([]ViewCount
 		return nil, err
 	}
 	b.unifiedResource = strings.TrimSpace(text) != "0"
+	text, err = base.Execute(fmt.Sprintf(
+		"SELECT name FROM system.columns WHERE database = '%s' AND table = 'clinical_data_derived' "+
+			"AND name IN ('attribute_value_num', 'attribute_value_bound', 'is_na') FORMAT TabSeparated", prodDB))
+	if err != nil {
+		return nil, err
+	}
+	b.clinicalValueColumns = strings.Fields(text)
 	for _, step := range b.steps() {
 		if err := b.build(step); err != nil {
 			return nil, err
@@ -82,6 +89,9 @@ type prodBuilder struct {
 	// unifiedResource: production has the one resource table of schema
 	// 3.1.0 rather than resource_study, resource_patient and resource_sample.
 	unifiedResource bool
+	// clinicalValueColumns: the columns of production's
+	// clinical_data_derived that clinicalDataDerived replaces.
+	clinicalValueColumns []string
 }
 
 func (o prodObject) full() string { return o.db + ".`" + o.name + "`" }
@@ -178,6 +188,19 @@ func (b *prodBuilder) rawView(name, sql string) prodObject {
 
 func (b *prodBuilder) rawTable(name, orderBy, sql string) prodObject {
 	return prodObject{db: b.r, name: name, orderBy: orderBy, sql: b.sql(sql)}
+}
+
+// clinicalDataDerived reads production's clinical_data_derived with the
+// number, bound and NA flag of each value worked out as Apply stores them
+// (clinicalValueColumnsSQL). Production columns of the same names, which
+// newer Java schemas have, are replaced: Java reads some values differently.
+func (b *prodBuilder) clinicalDataDerived() prodObject {
+	except := strings.Join(b.clinicalValueColumns, ", ")
+	if except != "" {
+		except = " EXCEPT (" + except + ")"
+	}
+	return b.view("clinical_data_derived", "SELECT *"+except+", "+clinicalValueColumnsSQL("attribute_value")+
+		" FROM {p}.clinical_data_derived WHERE attribute_value != ''")
 }
 
 // naText is a production text value as the importers store a missing one:
@@ -414,7 +437,7 @@ WHERE m.molecularProfileId IN (SELECT molecular_profile_id FROM {t}.prod_profile
 	// Production's derived tables, read in place.
 	add(
 		b.view("sample_derived", "SELECT * FROM {p}.sample_derived"),
-		b.view("clinical_data_derived", "SELECT * FROM {p}.clinical_data_derived WHERE attribute_value != ''"),
+		b.clinicalDataDerived(),
 		b.view("genomic_event_derived",
 			"SELECT * REPLACE (if(variant_type = 'cna', '', mutation_status) AS mutation_status) FROM {p}.genomic_event_derived"),
 		b.view("genetic_alteration_derived", "SELECT * FROM {p}.genetic_alteration_derived"),
