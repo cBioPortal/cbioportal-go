@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -120,9 +121,9 @@ func TestLiveMirror(t *testing.T) {
 	}
 	exec("CREATE TABLE `" + p + "_mgmt`.update_status (portal_database String, current_database_in_production String, update_process_status String, time_of_last_update_process_completion DateTime) ENGINE = MergeTree ORDER BY tuple()")
 	exec("INSERT INTO `" + p + "_mgmt`.update_status VALUES ('public', 'green', 'complete', '2026-10-08 14:00:00')")
-	for _, tbl := range []string{"sample", "users", "mutation_backup"} {
-		exec("CREATE TABLE `" + p + "_prod_green`." + tbl + " (id UInt32) ENGINE = MergeTree ORDER BY id")
-		exec("INSERT INTO `" + p + "_prod_green`." + tbl + " VALUES (1), (2)")
+	for _, tbl := range append([]string{"users", "mutation_backup"}, sourceTables...) {
+		exec("CREATE TABLE `" + p + "_prod_green`." + tbl + " (id UInt32, cancer_study_identifier String) ENGINE = MergeTree ORDER BY id")
+		exec("INSERT INTO `" + p + "_prod_green`." + tbl + " VALUES (1, 's1'), (2, 's2')")
 	}
 	exec("CREATE VIEW `" + p + "_prod_green`.sample_view AS SELECT * FROM `" + p + "_prod_green`.sample")
 	// Leftovers of an earlier build in the target color.
@@ -131,11 +132,11 @@ func TestLiveMirror(t *testing.T) {
 
 	builds := 0
 	workdir := t.TempDir()
-	run := func(active string) Plan {
-		t.Helper()
+	try := func(active string, allowShrink bool) (Plan, error) {
 		r := &Runner{
 			Cfg: Config{URL: base, Prefix: p + "_go", ActiveDB: active, Workdir: workdir,
-				MgmtDB: p + "_mgmt", SrcPrefix: p + "_prod_", PortalDatabase: "public"},
+				MgmtDB: p + "_mgmt", SrcPrefix: p + "_prod_", PortalDatabase: "public",
+				Limits: Limits{MaxStudyDrop: 5, MaxRowDrop: 10}, AllowShrink: allowShrink},
 			C: c,
 			Build: func(db, rawDB, refDB string) error {
 				builds++
@@ -144,7 +145,11 @@ func TestLiveMirror(t *testing.T) {
 			},
 			Logf: t.Logf,
 		}
-		plan, err := r.Run(context.Background())
+		return r.Run(context.Background())
+	}
+	run := func(active string) Plan {
+		t.Helper()
+		plan, err := try(active, false)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -160,7 +165,9 @@ func TestLiveMirror(t *testing.T) {
 		t.Fatalf("first run: %+v, %d builds", plan, builds)
 	}
 	tables := exec("SELECT arrayStringConcat(groupArray(name), ',') FROM (SELECT name FROM system.tables WHERE database = '" + p + "_go_green_ref' ORDER BY name)")
-	if tables != "_go_mirror_source,sample" {
+	wantTables := append([]string{"_go_mirror_source"}, sourceTables...)
+	slices.Sort(wantTables)
+	if tables != strings.Join(wantTables, ",") {
 		t.Errorf("cloned tables: %s", tables)
 	}
 	if n := exec("SELECT count() FROM system.tables WHERE database = '" + p + "_go_green'"); n != "1" {
@@ -210,6 +217,106 @@ func TestLiveMirror(t *testing.T) {
 	exec("ALTER TABLE `" + p + "_go_green_ref`._go_mirror_lock UPDATE started = now64(3) - INTERVAL 3 HOUR WHERE id = 'other' SETTINGS mutations_sync = 2")
 	if plan = run(p + "_go_blue"); !plan.Build || plan.DB != p+"_go_green" || builds != 3 {
 		t.Errorf("stale lock: %+v, %d builds", plan, builds)
+	}
+
+	// A new import that lost half of a table's rows is built, refused, and
+	// green stays served.
+	exec("ALTER TABLE `" + p + "_mgmt`.update_status UPDATE time_of_last_update_process_completion = '2026-10-11 14:00:00' WHERE 1 SETTINGS mutations_sync = 2")
+	exec("ALTER TABLE `" + p + "_prod_green`.genetic_alteration_derived DELETE WHERE id = 2 SETTINGS mutations_sync = 2")
+	if _, err := try(p+"_go_green", false); err == nil || !strings.Contains(err.Error(), "genetic_alteration_derived: 1 rows, down from 2") ||
+		builds != 4 || !strings.Contains(state(), "CBIOPORTAL_DB="+p+"_go_green\n") {
+		t.Errorf("shrunk import: err %v, %d builds, state %s", err, builds, state())
+	}
+	if s := exec("SELECT count() FROM system.tables WHERE database = '" + p + "_go_blue_ref' AND name = '_go_mirror_source'"); s != "0" {
+		t.Errorf("the refused build was recorded as built")
+	}
+	// The next run refuses that import again without building it.
+	if _, err := try(p+"_go_green", false); err == nil || !strings.Contains(err.Error(), "refused earlier") || builds != 4 {
+		t.Errorf("refused import again: err %v, %d builds", err, builds)
+	}
+	// MIRROR_ALLOW_SHRINK serves it.
+	if plan, err := try(p+"_go_green", true); err != nil || !plan.Build || plan.DB != p+"_go_blue" || builds != 5 ||
+		!strings.Contains(state(), "CBIOPORTAL_DB="+p+"_go_blue\n") {
+		t.Errorf("allowed shrink: %+v, %v, %d builds, state %s", plan, err, builds, state())
+	}
+
+	// An import with an empty table is not copied at all.
+	exec("ALTER TABLE `" + p + "_mgmt`.update_status UPDATE time_of_last_update_process_completion = '2026-10-12 14:00:00' WHERE 1 SETTINGS mutations_sync = 2")
+	exec("TRUNCATE TABLE `" + p + "_prod_green`.gene")
+	if _, err := try(p+"_go_blue", false); err == nil || !strings.Contains(err.Error(), "gene (empty)") || builds != 5 {
+		t.Errorf("empty source table: err %v, %d builds", err, builds)
+	}
+}
+
+func TestShrinkage(t *testing.T) {
+	lim := Limits{MaxStudyDrop: 5, MaxRowDrop: 10}
+	studies := func(n int) []string {
+		var s []string
+		for i := range n {
+			s = append(s, fmt.Sprintf("study_%03d", i))
+		}
+		return s
+	}
+	served := Counts{Studies: studies(100), Rows: map[string]uint64{"sample": 1000, "mutation_derived": 5000, "portal.mutation": 5000}}
+	tests := []struct {
+		name string
+		next Counts
+		want []string // substrings of the problems, in order; nil: none
+	}{
+		{"same", served, nil},
+		{"growth", Counts{Studies: studies(120), Rows: map[string]uint64{"sample": 2000, "mutation_derived": 9000, "portal.mutation": 9000}}, nil},
+		{"5 studies gone, at the limit", Counts{Studies: studies(100)[5:], Rows: served.Rows}, nil},
+		{"6 studies gone", Counts{Studies: studies(100)[6:], Rows: served.Rows}, []string{"6 of 100 studies missing (6.0%, limit 5%): study_000, "}},
+		{"studies replaced, same count", Counts{Studies: append(studies(100)[10:], studies(110)[100:]...), Rows: served.Rows}, []string{"10 of 100 studies missing"}},
+		{"9% fewer samples", Counts{Studies: served.Studies, Rows: map[string]uint64{"sample": 910, "mutation_derived": 5000, "portal.mutation": 5000}}, nil},
+		{"11% fewer samples", Counts{Studies: served.Studies, Rows: map[string]uint64{"sample": 890, "mutation_derived": 5000, "portal.mutation": 5000}},
+			[]string{"sample: 890 rows, down from 1000 (-11.0%, limit 10%)"}},
+		{"table missing in the new build", Counts{Studies: served.Studies, Rows: map[string]uint64{"sample": 1000, "mutation_derived": 5000}},
+			[]string{"portal.mutation: 0 rows, down from 5000"}},
+		{"empty build", Counts{}, []string{"100 of 100 studies missing", "mutation_derived: 0 rows", "portal.mutation: 0 rows", "sample: 0 rows"}},
+	}
+	for _, tt := range tests {
+		got := Shrinkage(served, tt.next, lim)
+		if len(got) != len(tt.want) {
+			t.Errorf("%s: %q, want %d problems", tt.name, got, len(tt.want))
+			continue
+		}
+		for i, w := range tt.want {
+			if !strings.Contains(got[i], w) {
+				t.Errorf("%s: problem %d is %q, want %q", tt.name, i, got[i], w)
+			}
+		}
+	}
+	// Nothing served yet (first run), or tables the served build lacks:
+	// nothing to compare.
+	if got := Shrinkage(Counts{}, Counts{}, lim); got != nil {
+		t.Errorf("first run: %q", got)
+	}
+	if got := Shrinkage(Counts{Rows: map[string]uint64{"sample": 0}}, Counts{}, lim); got != nil {
+		t.Errorf("empty served table: %q", got)
+	}
+	// A long list of missing studies is cut short.
+	if got := Shrinkage(served, Counts{}, lim); !strings.HasSuffix(got[0], "study_019, …") {
+		t.Errorf("long list: %q", got[0])
+	}
+}
+
+func TestLimitsFromEnv(t *testing.T) {
+	cfg, err := ConfigFromEnv()
+	if err != nil || cfg.Limits != (Limits{MaxStudyDrop: 5, MaxRowDrop: 10}) || cfg.AllowShrink {
+		t.Fatalf("defaults: %+v, %v", cfg, err)
+	}
+	t.Setenv("MIRROR_MAX_STUDY_DROP", "2.5")
+	t.Setenv("MIRROR_MAX_ROW_DROP", "20")
+	t.Setenv("MIRROR_ALLOW_SHRINK", "1")
+	if cfg, err = ConfigFromEnv(); err != nil || cfg.Limits != (Limits{MaxStudyDrop: 2.5, MaxRowDrop: 20}) || !cfg.AllowShrink {
+		t.Fatalf("set: %+v, %v", cfg, err)
+	}
+	for _, bad := range []string{"ten", "-1", "101"} {
+		t.Setenv("MIRROR_MAX_ROW_DROP", bad)
+		if _, err := ConfigFromEnv(); err == nil {
+			t.Errorf("MIRROR_MAX_ROW_DROP=%s accepted", bad)
+		}
 	}
 }
 

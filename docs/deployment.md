@@ -262,19 +262,23 @@ the LibreChat copy job:
    That pod takes the lock over, because its row names the same Job
    (`JOB_NAME`). A run that finds that copy already built from the same
    import switches to it without building again.
-3. It empties go's inactive copy. It drops tables without waiting for
+3. It checks production's database before it copies anything (see
+   [Safety checks](#safety-checks)).
+4. It empties go's inactive copy. It drops tables without waiting for
    ClickHouse to delete their data, so this takes seconds. Then it clones every table of
    `cbioportal_public_<color>` into `<prefix>_<color>_ref`, except the login
    and password tables. ClickHouse's `CREATE TABLE … CLONE AS` makes this
    copy without duplicating the data on disk, in about 20 s.
-4. It builds the portal database from the clone, as this command does:
+5. It builds the portal database from the clone, as this command does:
 
    ```bash
    cbioportal-import transform --from-prod \
      --ref-db <prefix>_<color>_ref --raw-db <prefix>_<color>_raw --db <prefix>_<color>
    ```
 
-5. It passes the three database names (`CBIOPORTAL_DB`, `CBIOPORTAL_RAW_DB`,
+6. It compares the new copy with the one go serves now, and refuses the new
+   copy when it is much smaller (see [Safety checks](#safety-checks)).
+7. It passes the three database names (`CBIOPORTAL_DB`, `CBIOPORTAL_RAW_DB`,
    `CBIOPORTAL_REF_DB`) to the step that switches `cbioportal-go-active` to
    the new copy. The API reads the three databases as they are (`-db`,
    `-raw-db`, `-ref-db`).
@@ -284,8 +288,52 @@ hour, and also right after each production switch. The public color swap sets
 `public_db.active_color` in the `cbioportal-db-status` ConfigMap when it marks
 an import complete. [Reloader](https://github.com/stakater/Reloader) watches
 that ConfigMap and starts a Job from the CronJob's template when it changes. So
-go follows each import within minutes. The hourly run retries a failed
-rebuild.
+go follows each import within minutes. The hourly run retries a rebuild that
+failed with an error, but not one the safety checks refused.
+
+#### Safety checks
+
+A broken or empty import on production must never reach go's users. So the
+mirror checks the data twice before it switches go to a new copy. When a check
+fails, go keeps serving the copy it serves now, and the Job fails with a
+message that says what is wrong.
+
+**Before copying.** Production's database must exist, and the tables the
+build reads must hold rows. These are `cancer_study`, `patient`, `sample`,
+`genetic_profile`, `gene`, `clinical_sample`, `clinical_patient`,
+`mutation_derived`, `sample_derived`, `clinical_data_derived`,
+`genomic_event_derived` and `genetic_alteration_derived`. If one is missing
+or empty, the run stops before it changes anything. The next hourly run
+checks again, which costs only a few small queries.
+
+**After building.** The new copy is compared with the copy go serves now.
+It is refused when:
+
+- more of the served studies are missing from it than `MIRROR_MAX_STUDY_DROP`
+  percent allows (default 5). A study that was replaced by another one counts
+  as missing.
+- one of these tables lost more rows than `MIRROR_MAX_ROW_DROP` percent
+  allows (default 10): production's `patient`, `sample`, `sample_derived`,
+  `clinical_data_derived`, `mutation_derived`, `genomic_event_derived` and
+  `genetic_alteration_derived`, and the portal's own `sample` and `mutation`
+  tables.
+
+Growth is always fine. The comparison is skipped when go serves no copy yet
+(the first run) and when the job builds into a fixed `TARGET_DB`.
+
+For example, if go serves 500 studies and a new import has 470, 30 studies
+(6%) are missing. The mirror refuses the copy and lists the missing studies.
+
+**After a refusal.** The mirror notes the refused import in
+`<prefix>_<color>_ref._go_mirror_refused`. The next hourly runs see that note
+and fail again at once, without building the same import again. This keeps
+the Job failing, so someone notices, without a 5-minute build every hour. As
+soon as production finishes a new import, the mirror builds and checks that
+one as usual.
+
+**Removing data on purpose.** When studies or data were removed on purpose,
+run the mirror once with `MIRROR_ALLOW_SHRINK=1`. It then builds the import
+again, logs what shrank, and serves it anyway.
 
 #### What `transform --from-prod` builds
 

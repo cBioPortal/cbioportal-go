@@ -19,11 +19,19 @@
 //     the auth and credential tables into <PREFIX>_<color>_ref;
 //  4. builds the portal database <PREFIX>_<color> from the clone with the
 //     from-prod transform;
-//  5. records the production snapshot it was built from in
+//  5. compares the new build with the served one (see Shrinkage) and
+//     refuses it, leaving the served databases in place, when it lost more
+//     studies or rows than Config.Limits allow;
+//  6. records the production snapshot it was built from in
 //     <PREFIX>_<color>_ref._go_mirror_source and writes <WORKDIR>/state.env
 //     (CBIOPORTAL_DB, CBIOPORTAL_RAW_DB, CBIOPORTAL_REF_DB) for the step that
 //     switches the API over. When nothing is rebuilt, state.env names the
 //     served databases, so that step changes nothing.
+//
+// Before step 3 it checks that production's database exists and that the
+// tables the build reads hold rows. A refused build is recorded in
+// <PREFIX>_<color>_ref._go_mirror_refused, so later runs refuse the same
+// production snapshot again without rebuilding it.
 //
 // SRC_DB clones that database instead of the live production color (no
 // update_status is read); TARGET_DB builds into TARGET_DB, its _raw and its
@@ -36,6 +44,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -59,11 +68,19 @@ type Config struct {
 	PortalDatabase string // the update_status row
 	LiveColor      string // the production color www serves; "" reads it from update_status
 	JobName        string // the Kubernetes Job this run is a pod of; its retries keep its lock
+	Limits         Limits
+	AllowShrink    bool // serve a build that shrank beyond Limits
+}
+
+// Limits is how much smaller than the served build a new build may be.
+type Limits struct {
+	MaxStudyDrop float64 // percent of the served studies that may be missing
+	MaxRowDrop   float64 // percent fewer rows a compared table may have
 }
 
 // ConfigFromEnv reads the Config from the environment the CronJob sets.
-func ConfigFromEnv() Config {
-	return Config{
+func ConfigFromEnv() (Config, error) {
+	cfg := Config{
 		URL:            os.Getenv("CLICKHOUSE_URL"),
 		Prefix:         cli.EnvOr("PREFIX", "dev_cbioportal_public_go"),
 		ActiveDB:       os.Getenv("ACTIVE_DB"),
@@ -75,7 +92,92 @@ func ConfigFromEnv() Config {
 		PortalDatabase: cli.EnvOr("PORTAL_DATABASE", "public"),
 		LiveColor:      os.Getenv("LIVE_COLOR"),
 		JobName:        os.Getenv("JOB_NAME"),
+		AllowShrink:    os.Getenv("MIRROR_ALLOW_SHRINK") == "1",
 	}
+	var err error
+	if cfg.Limits.MaxStudyDrop, err = envPercent("MIRROR_MAX_STUDY_DROP", 5); err != nil {
+		return cfg, err
+	}
+	cfg.Limits.MaxRowDrop, err = envPercent("MIRROR_MAX_ROW_DROP", 10)
+	return cfg, err
+}
+
+func envPercent(name string, def float64) (float64, error) {
+	v := os.Getenv(name)
+	if v == "" {
+		return def, nil
+	}
+	f, err := strconv.ParseFloat(v, 64)
+	if err != nil || f < 0 || f > 100 {
+		return 0, fmt.Errorf("%s is %q, want a percentage from 0 to 100", name, v)
+	}
+	return f, nil
+}
+
+// sourceTables are production tables the build reads that must hold rows
+// before a run clones them.
+var sourceTables = []string{
+	"cancer_study", "patient", "sample", "genetic_profile", "gene",
+	"clinical_sample", "clinical_patient", "mutation_derived", "sample_derived",
+	"clinical_data_derived", "genomic_event_derived", "genetic_alteration_derived",
+}
+
+// comparedTables are the tables whose row counts a new build is compared
+// on: production's tables in the clone (_ref), and two the build makes in
+// the portal database, which are labelled "portal.<table>".
+var comparedTables = []struct {
+	table  string
+	portal bool
+}{
+	{"patient", false}, {"sample", false}, {"sample_derived", false},
+	{"clinical_data_derived", false}, {"mutation_derived", false},
+	{"genomic_event_derived", false}, {"genetic_alteration_derived", false},
+	{"sample", true}, {"mutation", true},
+}
+
+// Counts is what a build is compared on.
+type Counts struct {
+	Studies []string          // study identifiers
+	Rows    map[string]uint64 // rows per compared table
+}
+
+// Shrinkage lists how next is smaller than served beyond lim: studies of
+// served that next lacks, and compared tables with fewer rows. Growth is
+// fine, and a table served has no rows in (or does not have) is not
+// compared. Empty means next may be served.
+func Shrinkage(served, next Counts, lim Limits) []string {
+	var out []string
+	if len(served.Studies) > 0 {
+		var missing []string
+		for _, s := range served.Studies {
+			if !slices.Contains(next.Studies, s) {
+				missing = append(missing, s)
+			}
+		}
+		if pct := 100 * float64(len(missing)) / float64(len(served.Studies)); pct > lim.MaxStudyDrop {
+			shown := missing
+			if len(shown) > 20 {
+				shown = append(slices.Clip(shown[:20]), "…")
+			}
+			out = append(out, fmt.Sprintf("%d of %d studies missing (%.1f%%, limit %g%%): %s",
+				len(missing), len(served.Studies), pct, lim.MaxStudyDrop, strings.Join(shown, ", ")))
+		}
+	}
+	names := make([]string, 0, len(served.Rows))
+	for name := range served.Rows {
+		names = append(names, name)
+	}
+	slices.Sort(names)
+	for _, name := range names {
+		was, now := served.Rows[name], next.Rows[name]
+		if was == 0 || now >= was {
+			continue
+		}
+		if pct := 100 * float64(was-now) / float64(was); pct > lim.MaxRowDrop {
+			out = append(out, fmt.Sprintf("%s: %d rows, down from %d (-%.1f%%, limit %g%%)", name, now, was, pct, lim.MaxRowDrop))
+		}
+	}
+	return out
 }
 
 // Source is the production snapshot a run would clone.
@@ -275,6 +377,21 @@ func (r *Runner) Run(ctx context.Context) (Plan, error) {
 			r.Logf("%s", plan.Reason)
 			return plan, r.writeState(plan)
 		}
+		// A build of this import that an earlier run refused is not
+		// rebuilt: the served databases stay, and the run fails again.
+		if refused, reason, err := r.refused(q, plan.RefDB); err != nil {
+			return plan, err
+		} else if src.current(refused) && !r.Cfg.AllowShrink {
+			if err := r.writeState(r.keep()); err != nil {
+				return plan, err
+			}
+			return plan, fmt.Errorf("a build of %s was refused earlier (%s); keeping %s. Set MIRROR_ALLOW_SHRINK=1 to serve it anyway",
+				src.Snapshot, reason, r.Cfg.ActiveDB)
+		}
+	}
+
+	if err := r.checkSource(q, src.DB); err != nil {
+		return plan, err
 	}
 
 	// 3) Empty the target databases (tables and views; the databases stay,
@@ -344,7 +461,15 @@ func (r *Runner) Run(ctx context.Context) (Plan, error) {
 	}
 	r.Logf("sanity check: %s samples in %s", samples, plan.DB)
 
-	// 5) Record the snapshot, then hand over to the step that switches the
+	// 5) Compare with the served build, unless there is none (bootstrap,
+	//    or a fixed TARGET_DB).
+	if r.Cfg.TargetDB == "" && plan.DB != r.Cfg.ActiveDB && (r.Cfg.ActiveDB == r.Cfg.Prefix+"_blue" || r.Cfg.ActiveDB == r.Cfg.Prefix+"_green") {
+		if err := r.compare(q, plan, src); err != nil {
+			return plan, err
+		}
+	}
+
+	// 6) Record the snapshot, then hand over to the step that switches the
 	//    API to the new databases.
 	if _, err := q.query(fmt.Sprintf("CREATE TABLE IF NOT EXISTS `%s`._go_mirror_source (snapshot String, built_at DateTime DEFAULT now()) ENGINE = MergeTree ORDER BY tuple()", plan.RefDB)); err != nil {
 		return plan, err
@@ -399,6 +524,161 @@ func (r *Runner) builtFrom(q retrying, refDB string) (string, error) {
 		return "", err
 	}
 	return q.query(fmt.Sprintf("SELECT argMax(snapshot, built_at) FROM `%s`._go_mirror_source FORMAT TSV", refDB))
+}
+
+// refusedTable, in a color's _ref database, records the production
+// snapshots whose builds into that color were refused. Emptying the color
+// for a new build drops it.
+const refusedTable = "_go_mirror_refused"
+
+// refused is the production snapshot whose build into refDB's color was
+// last refused, and why; "" when none was.
+func (r *Runner) refused(q retrying, refDB string) (snapshot, reason string, err error) {
+	n, err := q.query(fmt.Sprintf("SELECT count() FROM system.tables WHERE database = '%s' AND name = '%s' FORMAT TSV", ch.SQLLit(refDB), refusedTable))
+	if err != nil || n != "1" {
+		return "", "", err
+	}
+	out, err := q.query(fmt.Sprintf("SELECT argMax(snapshot, refused_at), argMax(reason, refused_at) FROM `%s`.%s FORMAT TSV", refDB, refusedTable))
+	if err != nil {
+		return "", "", err
+	}
+	snapshot, reason, _ = strings.Cut(out, "\t")
+	return snapshot, reason, nil
+}
+
+// keep is the plan that leaves the served databases in place.
+func (r *Runner) keep() Plan {
+	return Plan{DB: r.Cfg.ActiveDB, RawDB: r.Cfg.ActiveDB + "_raw", RefDB: r.Cfg.ActiveDB + "_ref"}
+}
+
+// checkSource fails when production's database db is missing, or a table
+// the build reads is missing or empty.
+func (r *Runner) checkSource(q retrying, db string) error {
+	n, err := q.query(fmt.Sprintf("SELECT count() FROM system.databases WHERE name = '%s' FORMAT TSV", ch.SQLLit(db)))
+	if err != nil {
+		return err
+	}
+	if n != "1" {
+		return fmt.Errorf("production database %s does not exist; nothing was copied", db)
+	}
+	rows, err := r.rowCounts(q, db, sourceTables)
+	if err != nil {
+		return err
+	}
+	var bad []string
+	for _, t := range sourceTables {
+		if n, ok := rows[t]; !ok {
+			bad = append(bad, t+" (missing)")
+		} else if n == 0 {
+			bad = append(bad, t+" (empty)")
+		}
+	}
+	if len(bad) > 0 {
+		return fmt.Errorf("production database %s is not ready to copy, nothing was copied: %s", db, strings.Join(bad, ", "))
+	}
+	r.Logf("source check: %s has rows in all %d tables the build reads", db, len(sourceTables))
+	return nil
+}
+
+// rowCounts is the number of rows of each of db's tables in names that
+// exists, from ClickHouse's table metadata (no scan).
+func (r *Runner) rowCounts(q retrying, db string, names []string) (map[string]uint64, error) {
+	quoted := make([]string, len(names))
+	for i, n := range names {
+		quoted[i] = "'" + ch.SQLLit(n) + "'"
+	}
+	out, err := q.query(fmt.Sprintf("SELECT name, ifNull(total_rows, 0) FROM system.tables WHERE database = '%s' AND name IN (%s) FORMAT TSV",
+		ch.SQLLit(db), strings.Join(quoted, ", ")))
+	if err != nil {
+		return nil, err
+	}
+	rows := map[string]uint64{}
+	for _, l := range lines(out) {
+		name, n, _ := strings.Cut(l, "\t")
+		if rows[name], err = strconv.ParseUint(n, 10, 64); err != nil {
+			return nil, fmt.Errorf("rows of %s.%s: %q", db, name, n)
+		}
+	}
+	return rows, nil
+}
+
+// counts is what the build in db (and its _ref clone) is compared on.
+func (r *Runner) counts(q retrying, db string) (Counts, error) {
+	var c Counts
+	var ref, portal []string
+	for _, t := range comparedTables {
+		if t.portal {
+			portal = append(portal, t.table)
+		} else {
+			ref = append(ref, t.table)
+		}
+	}
+	refRows, err := r.rowCounts(q, db+"_ref", append(ref, "cancer_study"))
+	if err != nil {
+		return c, err
+	}
+	portalRows, err := r.rowCounts(q, db, portal)
+	if err != nil {
+		return c, err
+	}
+	c.Rows = map[string]uint64{}
+	for _, t := range ref {
+		if n, ok := refRows[t]; ok {
+			c.Rows[t] = n
+		}
+	}
+	for _, t := range portal {
+		if n, ok := portalRows[t]; ok {
+			c.Rows["portal."+t] = n
+		}
+	}
+	if _, ok := refRows["cancer_study"]; ok {
+		out, err := q.query(fmt.Sprintf("SELECT DISTINCT cancer_study_identifier FROM `%s_ref`.cancer_study FORMAT TSV", db))
+		if err != nil {
+			return c, err
+		}
+		c.Studies = lines(out)
+	}
+	return c, nil
+}
+
+// compare refuses plan's build when it shrank beyond the limits against
+// the served build: it records the refusal, keeps the served databases and
+// fails. With AllowShrink it only logs what shrank.
+func (r *Runner) compare(q retrying, plan Plan, src Source) error {
+	served, err := r.counts(q, r.Cfg.ActiveDB)
+	if err != nil {
+		return err
+	}
+	next, err := r.counts(q, plan.DB)
+	if err != nil {
+		return err
+	}
+	shrank := Shrinkage(served, next, r.Cfg.Limits)
+	if len(shrank) == 0 {
+		r.Logf("compared with %s: within the limits (%d studies served, %d in the new build)",
+			r.Cfg.ActiveDB, len(served.Studies), len(next.Studies))
+		return nil
+	}
+	for _, s := range shrank {
+		r.Logf("shrank against %s: %s", r.Cfg.ActiveDB, s)
+	}
+	if r.Cfg.AllowShrink {
+		r.Logf("MIRROR_ALLOW_SHRINK=1: serving %s anyway", plan.DB)
+		return nil
+	}
+	reason := strings.Join(shrank, "; ")
+	if _, err := q.query(fmt.Sprintf("CREATE TABLE IF NOT EXISTS `%s`.%s (snapshot String, reason String, refused_at DateTime DEFAULT now()) ENGINE = MergeTree ORDER BY tuple()", plan.RefDB, refusedTable)); err != nil {
+		return err
+	}
+	if _, err := q.query(fmt.Sprintf("INSERT INTO `%s`.%s (snapshot, reason) VALUES ('%s', '%s')", plan.RefDB, refusedTable, ch.SQLLit(src.Snapshot), ch.SQLLit(reason))); err != nil {
+		return err
+	}
+	if err := r.writeState(r.keep()); err != nil {
+		return err
+	}
+	return fmt.Errorf("refusing to serve %s, built from %s: it shrank against %s: %s. %s stays served; set MIRROR_ALLOW_SHRINK=1 to serve it anyway",
+		plan.DB, src.Snapshot, r.Cfg.ActiveDB, reason, r.Cfg.ActiveDB)
 }
 
 // clone makes dst.table a zero-copy clone of src.table. CLONE AS creates
@@ -461,10 +741,20 @@ Settings come from the environment:
   PORTAL_DATABASE  the update_status row (public)
   SRC_DB           clone this database instead of the live production color
   TARGET_DB        build into TARGET_DB, its _raw and its _ref instead of
-                   the inactive color`,
+                   the inactive color
+
+A new build is not served when, compared with the served one, more
+studies are missing or a compared table lost more rows than allowed:
+
+  MIRROR_MAX_STUDY_DROP  percent of the served studies that may be missing (5)
+  MIRROR_MAX_ROW_DROP    percent of a table's rows that may be lost (10)
+  MIRROR_ALLOW_SHRINK    1 serves the build anyway, for a deliberate removal`,
 		Args: cli.ArgsBetween(0, 0),
 		RunE: func(cmd *cobra.Command, _ []string) error {
-			cfg := ConfigFromEnv()
+			cfg, err := ConfigFromEnv()
+			if err != nil {
+				return cli.Usagef("%v", err)
+			}
 			if cfg.URL == "" {
 				return cli.Usagef("CLICKHOUSE_URL is not set")
 			}
