@@ -90,21 +90,26 @@ func (s Server) writeSampleRows(w http.ResponseWriter, r *http.Request, sql stri
 // allSamples serves GET /api/samples (ClickhouseSampleMapper with a keyword):
 // every space-separated term of `keyword` must occur in the sample id
 // (ILIKE, so % and _ are wildcards), and matches whose id starts with the
-// whole keyword come first, each part ordered by sample id.
+// whole keyword come first, each part ordered by sortBy and then by sample
+// id.
 func (s Server) allSamples(w http.ResponseWriter, r *http.Request) {
 	args := core.NewArgs()
 	conds := []string{"1"}
-	order := sampleDefaultOrder
-	if q := r.URL.Query(); q.Has("keyword") {
+	q := r.URL.Query()
+	var order string
+	if q.Has("keyword") {
 		kw := q.Get("keyword")
 		for term := range strings.SplitSeq(strings.TrimSpace(kw), " ") {
 			conds = append(conds, fmt.Sprintf("s.sample_id ILIKE concat('%%', %s, '%%')", args.Str(term)))
 		}
+		rank := fmt.Sprintf("if(s.sample_id ILIKE concat(%s, '%%'), 0, 1)", args.Str(kw))
 		// A sample id in several studies: by study, which Java leaves
 		// unordered.
-		order = fmt.Sprintf("if(s.sample_id ILIKE concat(%s, '%%'), 0, 1), s.sample_id, s.study_id", args.Str(kw))
+		order = core.SQLRankedPageOrder(r, sampleSortable, rank, "s.sample_id, s.study_id")
+	} else {
+		order = core.SQLPageOrder(r, sampleSortable, sampleDefaultOrder)
 	}
-	s.writeSampleRows(w, r, sampleFullSelectFrom(args, core.AcrossStudies, strings.Join(conds, " AND "))+core.SQLPageOrder(r, sampleSortable, order), args)
+	s.writeSampleRows(w, r, sampleFullSelectFrom(args, core.AcrossStudies, strings.Join(conds, " AND "))+order, args)
 }
 
 // sampleInStudy — GET /api/studies/{studyId}/samples/{sampleId}. Single Sample.

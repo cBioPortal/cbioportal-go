@@ -308,3 +308,29 @@ func sortItems(items []json.RawMessage, field string, desc bool) {
 		items[i] = k.raw
 	}
 }
+
+// TestSQLRankedPageOrder checks the clause of a list that ranks its rows
+// itself: the rank comes before the page's sortBy, as ClickhouseSampleMapper
+// orders a keyword search.
+func TestSQLRankedPageOrder(t *testing.T) {
+	sortable := map[string]string{"value": "v", "none": ""}
+	r := httptest.NewRequest("GET", "/", nil)
+	if got := SQLRankedPageOrder(r, sortable, "rk", "id"); got != " ORDER BY rk, id" {
+		t.Errorf("no page: %q", got)
+	}
+	for _, c := range []struct {
+		pg   page
+		want string
+	}{
+		{page{SortBy: "value", Size: -1}, " ORDER BY rk, v ASC NULLS LAST, id"},
+		{page{SortBy: "value", Desc: true, Start: 4, Size: 2}, " ORDER BY rk, v DESC NULLS LAST, id LIMIT 2 OFFSET 4"},
+		{page{SortBy: "none", Size: 5}, " ORDER BY rk, id LIMIT 5 OFFSET 0"},
+		{page{SortBy: "other", Size: 5}, " ORDER BY rk, id"},
+	} {
+		sp := &SQLPage{page: c.pg}
+		rr := r.WithContext(context.WithValue(r.Context(), sqlPageKey{}, sp))
+		if got := SQLRankedPageOrder(rr, sortable, "rk", "id"); got != c.want {
+			t.Errorf("%+v: %q", c.pg, got)
+		}
+	}
+}

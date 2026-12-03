@@ -230,6 +230,17 @@ func SQLPageOrder(r *http.Request, sortable map[string]string, def string) strin
 	return sp.OrderLimit(expr, def)
 }
 
+// SQLRankedPageOrder is SQLPageOrder for a list that ranks its rows itself,
+// such as a keyword search whose best matches come first: rank orders the
+// rows before the page's sortBy, and def orders the rest of the ties.
+func SQLRankedPageOrder(r *http.Request, sortable map[string]string, rank, def string) string {
+	sp, expr := claimSortedPage(r, sortable)
+	if sp == nil {
+		return " ORDER BY " + rank + ", " + def
+	}
+	return sp.rankedOrderLimit(rank, expr, def)
+}
+
 // SQLStablePageQuery is the query base (a SELECT without ORDER BY) ordered
 // as SQLPageOrder orders it, for an order def that leaves ties: a sorted
 // page is cut from base ordered by def and numbered as read, so ties keep
@@ -356,15 +367,22 @@ func (k *KeyedPage) Rows() []json.RawMessage {
 
 // OrderLimit is the ORDER BY and LIMIT clause of the page: by expr (unless
 // empty) then tie.
-func (sp *SQLPage) OrderLimit(expr, tie string) string {
-	clause := " ORDER BY " + tie
+func (sp *SQLPage) OrderLimit(expr, tie string) string { return sp.rankedOrderLimit("", expr, tie) }
+
+// rankedOrderLimit is OrderLimit with rank (unless empty) ordered first.
+func (sp *SQLPage) rankedOrderLimit(rank, expr, tie string) string {
+	var terms []string
+	if rank != "" {
+		terms = append(terms, rank)
+	}
 	if expr != "" {
 		dir := "ASC"
 		if sp.Desc {
 			dir = "DESC"
 		}
-		clause = fmt.Sprintf(" ORDER BY %s %s NULLS LAST, %s", expr, dir, tie)
+		terms = append(terms, fmt.Sprintf("%s %s NULLS LAST", expr, dir))
 	}
+	clause := " ORDER BY " + strings.Join(append(terms, tie), ", ")
 	if sp.Size >= 0 {
 		clause += fmt.Sprintf(" LIMIT %d OFFSET %d", sp.Size, sp.Start)
 	}

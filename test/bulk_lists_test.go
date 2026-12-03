@@ -1,6 +1,8 @@
 package contract
 
 import (
+	"slices"
+	"strings"
 	"testing"
 )
 
@@ -25,6 +27,36 @@ func TestContractSamplesByKeyword(t *testing.T) {
 	wantEq(t, ids(rows, "sampleId"), []string{"TCGA-A1-A0SB-02"})
 	get(t, "/api/samples?keyword=patientA", &rows)
 	wantEq(t, len(rows), 0)
+}
+
+// ClickhouseSampleMapper's sortAndLimit orders a keyword search by the match
+// first (ids that start with the whole keyword), then by sortBy, then by
+// sample id.
+func TestContractSamplesKeywordSortBy(t *testing.T) {
+	requireAPI(t)
+	var plain, desc []map[string]any
+	get(t, "/api/samples?keyword=sample&projection=ID", &plain)
+	get(t, "/api/samples?keyword=sample&projection=ID&sortBy=sampleId&direction=DESC", &desc)
+	var want []string
+	for _, starts := range []bool{true, false} {
+		var group []string
+		for _, id := range ids(plain, "sampleId") {
+			if strings.HasPrefix(strings.ToLower(id), "sample") == starts {
+				group = append(group, id)
+			}
+		}
+		if len(group) < 2 {
+			t.Fatalf("keyword sample: %d ids starting with it = %v", len(group), starts)
+		}
+		slices.Reverse(group)
+		want = append(want, group...)
+	}
+	wantEq(t, ids(desc, "sampleId"), want)
+
+	// The page is cut from that order, so it keeps the best matches.
+	var page []map[string]any
+	get(t, "/api/samples?keyword=sample&projection=ID&sortBy=sampleId&direction=DESC&pageSize=3&pageNumber=0", &page)
+	wantEq(t, ids(page, "sampleId"), want[:3])
 }
 
 // PatientMapper joins patients to their samples for a keyword search, so a
