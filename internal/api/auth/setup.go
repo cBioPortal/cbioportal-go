@@ -67,7 +67,7 @@ func Configure(props map[string]string, bearerAuth bool) (*Login, error) {
 	}
 	log.Printf("login sessions: %s", store.describe())
 	if datCfg != nil {
-		l.dat = newDATProvider(datCfg)
+		l.dat = newDATProvider(datCfg, store)
 		l.login.dat = l.dat
 		log.Printf("dat.method=oauth2: data access tokens from %s (client %s)", datCfg.Issuer, datCfg.ClientID)
 	}

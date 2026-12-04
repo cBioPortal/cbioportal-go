@@ -617,8 +617,10 @@ cbioportal-api --login=optional \
 ### Login sessions in Redis
 
 Redis is a fast key-value database. With `--login-session-store=redis`,
-login sessions (and logins still in progress) are kept in Redis. Then they
-survive a restart, and every copy of the server shares them.
+login sessions, logins still in progress and data access token downloads
+still in progress are kept in Redis. Then they survive a restart, and every
+copy of the server shares them. Run more than one copy only with Redis: a
+login that starts on one copy may come back to another.
 
 ```bash
 export CBIOPORTAL_REDIS_PASSWORD=...

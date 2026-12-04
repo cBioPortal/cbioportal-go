@@ -260,15 +260,34 @@ func TestDATCallbackState(t *testing.T) {
 
 	// An expired attempt is refused.
 	c, state = startDownload(t, portal)
-	d := datOf[portal]
-	d.mu.Lock()
-	for k, a := range d.pending {
-		a.expires = time.Now().Add(-time.Second)
-		d.pending[k] = a
+	m := datOf[portal].attempts.(*memoryLoginStore)
+	m.mu.Lock()
+	for k, e := range m.entries {
+		e.expires = time.Now().Add(-time.Second)
+		m.entries[k] = e
 	}
-	d.mu.Unlock()
+	m.mu.Unlock()
 	if st, _ := callback(c, issueCode(p), state); st != http.StatusUnauthorized {
 		t.Errorf("expired: %d", st)
+	}
+}
+
+// With the Redis login store a download started on one replica finishes on
+// another, once.
+func TestDATCallbackOnAnotherReplica(t *testing.T) {
+	p := newFakeProvider(t)
+	f := newFakeRedis(t, "pw")
+	props := redisProps(f.ln.Addr().String(), "pw")
+	first, second := datPortal(t, p, props), datPortal(t, p, props)
+	c, state := startDownload(t, first)
+	cb := second.URL + "/api/data-access-token/oauth2?" + url.Values{"code": {issueCode(p)}, "state": {state}}.Encode()
+	if resp, body := getWith(t, c, cb, ""); resp.StatusCode != http.StatusOK || !strings.HasPrefix(body, "token: ") {
+		t.Fatalf("callback on the other replica: %d %q", resp.StatusCode, body)
+	}
+	for _, k := range f.keys() {
+		if strings.HasPrefix(k, loginKeyPrefix+"dat-attempt:") {
+			t.Errorf("download in progress %s kept after the callback", k)
+		}
 	}
 }
 
@@ -349,7 +368,7 @@ func TestDATShortLivedAccessTokensNotCached(t *testing.T) {
 }
 
 func TestDATCacheBounded(t *testing.T) {
-	d := newDATProvider(&datConfig{})
+	d := newDATProvider(&datConfig{}, nil)
 	now := time.Now()
 	for i := range datCacheSize + 10 {
 		d.store(strconv.Itoa(i), datEntry{expires: now.Add(time.Hour + time.Duration(i)*time.Second)})

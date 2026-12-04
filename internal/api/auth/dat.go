@@ -38,7 +38,8 @@ import (
 //
 // Unlike Java, the download round trip carries an OAuth2 state bound to the
 // browser by a short-lived cookie, so a forged callback cannot hand a user
-// someone else's token.
+// someone else's token. The download in progress is kept in the login store,
+// so with Redis the callback may reach any replica.
 //
 // Verified users are cached by token hash until shortly before the access
 // token expires, so the provider is not asked on every request.
@@ -127,26 +128,33 @@ type datProvider struct {
 	keys   *jwks
 	now    func() time.Time
 
+	// attempts holds the token downloads in progress, by cookie.
+	attempts loginStore
+
 	mu       sync.Mutex
 	cache    map[string]datEntry // by token hash
 	inflight singleflight.Group
-	pending  map[string]datAttempt // token downloads in progress, by cookie
 }
 
+// datAttempt is a token download in progress, as kept in the login store.
 type datAttempt struct {
-	state   string
-	expires time.Time
+	State string `json:"state"`
 }
 
-func newDATProvider(cfg *datConfig) *datProvider {
+func datAttemptKey(id string) string { return "dat-attempt:" + id }
+
+func newDATProvider(cfg *datConfig, attempts loginStore) *datProvider {
+	if attempts == nil {
+		attempts = newMemoryLoginStore()
+	}
 	client := &http.Client{Timeout: 15 * time.Second}
 	return &datProvider{
-		cfg:     cfg,
-		client:  client,
-		keys:    newJWKS(cfg.JWKURL, client),
-		now:     time.Now,
-		cache:   map[string]datEntry{},
-		pending: map[string]datAttempt{},
+		cfg:      cfg,
+		client:   client,
+		keys:     newJWKS(cfg.JWKURL, client),
+		now:      time.Now,
+		attempts: attempts,
+		cache:    map[string]datEntry{},
 	}
 }
 
@@ -285,20 +293,19 @@ func (d *datProvider) authorizationURL(state string) string {
 		url.QueryEscape(d.cfg.ClientID), url.QueryEscape(d.cfg.RedirectURI), url.QueryEscape(state))
 }
 
-// begin records a download in progress and binds it to the browser.
-func (d *datProvider) begin(w http.ResponseWriter, r *http.Request) string {
+// begin records a download in progress and binds it to the browser. It
+// returns the state the callback must carry.
+func (d *datProvider) begin(w http.ResponseWriter, r *http.Request) (string, error) {
 	id, state := randomToken(), randomToken()
-	now := d.now()
-	d.mu.Lock()
-	for k, a := range d.pending {
-		if now.After(a.expires) {
-			delete(d.pending, k)
-		}
+	b, err := json.Marshal(datAttempt{State: state})
+	if err != nil {
+		return "", err
 	}
-	d.pending[id] = datAttempt{state: state, expires: now.Add(loginTimeout)}
-	d.mu.Unlock()
+	if err := d.attempts.set(r.Context(), datAttemptKey(id), b, loginTimeout); err != nil {
+		return "", err
+	}
 	setDATCookie(w, r, id, loginTimeout)
-	return state
+	return state, nil
 }
 
 // finish consumes the browser's download in progress and reports whether
@@ -309,12 +316,16 @@ func (d *datProvider) finish(w http.ResponseWriter, r *http.Request) bool {
 		return false
 	}
 	setDATCookie(w, r, "", -1)
-	d.mu.Lock()
-	a, ok := d.pending[c.Value]
-	delete(d.pending, c.Value)
-	d.mu.Unlock()
-	return ok && !d.now().After(a.expires) &&
-		subtle.ConstantTimeCompare([]byte(r.URL.Query().Get("state")), []byte(a.state)) == 1
+	b, ok, err := d.attempts.take(r.Context(), datAttemptKey(c.Value))
+	if err != nil {
+		log.Printf("data access token: reading the download in progress: %v", err)
+		return false
+	}
+	var a datAttempt
+	if !ok || json.Unmarshal(b, &a) != nil || a.State == "" {
+		return false
+	}
+	return subtle.ConstantTimeCompare([]byte(r.URL.Query().Get("state")), []byte(a.State)) == 1
 }
 
 func setDATCookie(w http.ResponseWriter, r *http.Request, value string, maxAge time.Duration) {
@@ -355,7 +366,13 @@ func (d *datProvider) download(w http.ResponseWriter, r *http.Request) {
 		core.WriteError(w, http.StatusUnauthorized, msgDATProhibited)
 		return
 	}
-	w.Header().Set("Location", d.authorizationURL(d.begin(w, r)))
+	state, err := d.begin(w, r)
+	if err != nil {
+		log.Printf("data access token: saving the download in progress: %v", err)
+		http.Error(w, "login sessions unavailable", http.StatusServiceUnavailable)
+		return
+	}
+	w.Header().Set("Location", d.authorizationURL(state))
 	w.WriteHeader(http.StatusFound)
 }
 
