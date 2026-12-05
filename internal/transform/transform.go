@@ -687,6 +687,8 @@ func mutationTableSQL(c *client, rawDB, targetDB, table string) string {
 		col("ascn_minor_copy_number", "ascn_minor_copy_number", "''"),
 		col("ascn_expected_alt_copies", "ascn_expected_alt_copies", "''"),
 		col("ascn_total_copy_number", "ascn_total_copy_number", "''"),
+		// The staged MAF row the mutation was stored from.
+		"m.file_num AS file_num", "m.row_num AS row_num",
 	}, ", ")
 	drivers := driverCol("cbp_driver") + ", " + driverCol("cbp_driver_annotation") + ", " +
 		driverCol("cbp_driver_tiers") + ", " + driverCol("cbp_driver_tiers_annotation")

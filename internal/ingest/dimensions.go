@@ -3,6 +3,7 @@ package ingest
 import (
 	"fmt"
 	"os"
+	"strconv"
 	"strings"
 	"time"
 
@@ -72,7 +73,8 @@ func ingestProfiles(c *ch.Client, s *parser.Study) error {
 	table := "genetic_profile"
 	cols := []string{"molecular_profile_id", "study_id", "profile_stable_id",
 		"alteration_type", "datatype", "name", "description", "show_in_analysis", "generic_assay_type", "namespaces",
-		"gene_panel", "patient_level", "pivot_threshold", "sort_order", "variant_classification_filter"}
+		"gene_panel", "patient_level", "pivot_threshold", "sort_order", "variant_classification_filter",
+		"source_stable_id", "import_seq"}
 	if err := func() error {
 		defer lockSchema(c, table)()
 		existing, err := c.TableColumns(table)
@@ -119,7 +121,8 @@ func ingestProfiles(c *ch.Client, s *parser.Study) error {
 		seen[f.StableID] = true
 		mpid := s.StudyID + "_" + f.StableID
 		values := []string{mpid, s.StudyID, f.StableID, f.AlterationType, f.Datatype, f.ProfileName, f.ProfileDescription, f.ShowInAnalysis, f.GenericAssayType, f.Namespaces,
-			f.GenePanel, f.PatientLevel, f.PivotThreshold, f.SortOrder, f.VariantClassificationFilter}
+			f.GenePanel, f.PatientLevel, f.PivotThreshold, f.SortOrder, f.VariantClassificationFilter,
+			f.SourceStableID, strconv.Itoa(f.ImportSeq)}
 		quoted := make([]string, len(values))
 		for j, v := range values {
 			quoted[j] = "'" + ch.SQLLit(v) + "'"
@@ -432,4 +435,33 @@ func ingestClinicalMeta(c *ch.Client, s *parser.Study) error {
 		}
 	}
 	return nil
+}
+
+// ingestSegFiles records each segment file's meta fields (seg_file), which
+// cbioportal-core keeps in copy_number_seg_file.
+func ingestSegFiles(c *ch.Client, s *parser.Study) error {
+	table := "seg_file"
+	if err := c.EnsureTable(table, fmt.Sprintf(
+		"CREATE TABLE IF NOT EXISTS `%s`.`%s` (study_id String, source_file String, description String, "+
+			"reference_genome_id String, import_seq UInt32) ENGINE = MergeTree ORDER BY (study_id, source_file)",
+		c.Database(), table)); err != nil {
+		return err
+	}
+	if err := c.DeleteWhere(table, fmt.Sprintf("study_id = '%s'", ch.SQLLit(s.StudyID))); err != nil {
+		return err
+	}
+	var rows []string
+	for i := range s.Files {
+		f := &s.Files[i]
+		if f.StageSlug != "cna_seg" {
+			continue
+		}
+		rows = append(rows, fmt.Sprintf("('%s', '%s', '%s', '%s', %d)", ch.SQLLit(s.StudyID), ch.SQLLit(fileName(f.DataPath)),
+			ch.SQLLit(f.Description), ch.SQLLit(f.ReferenceGenomeID), f.ImportSeq))
+	}
+	if len(rows) == 0 {
+		return nil
+	}
+	_, err := c.Execute(fmt.Sprintf("INSERT INTO `%s`.`%s` VALUES %s", c.Database(), table, strings.Join(rows, ", ")))
+	return err
 }

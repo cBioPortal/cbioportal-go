@@ -165,6 +165,12 @@ func structuralVariantSQL(c *client, rawDB, targetDB string) string {
 		opt("cbp_driver_tiers_annotation", func(s string) string { return s }) + " AS cbp_driver_tiers_annotation",
 		namespaceColumnsExpr(c, rawDB, svc, "v.") + " AS namespace_columns",
 	}
+	// The staged row the record was stored from.
+	if svc["file_num"] {
+		sel = append(sel, "v.file_num AS file_num", "v.row_num AS row_num")
+	} else {
+		sel = append(sel, "toUInt32(0) AS file_num", "toUInt64(0) AS row_num")
+	}
 	for _, n := range svStringColumns {
 		sel = append(sel, str(n)+" AS `"+n+"`")
 		handled[n] = true
@@ -194,7 +200,7 @@ func structuralVariantSQL(c *client, rawDB, targetDB string) string {
 			"WHERE v.sample_id NOT IN ('', 'NA') AND upper(v.sv_status) NOT IN ('', 'NA') "+
 			"AND (g1.resolved_entrez_gene_id != 0 OR g2.resolved_entrez_gene_id != 0) "+
 			"AND (v.study_id, v.sample_id) IN (SELECT study_id, sample_id FROM `%s`.clinical_sample) "+
-			"LIMIT 1 BY study_id, profile_stable_id, sample_id, site1_entrez_gene_id, site1_chromosome, site1_position, "+
+			"ORDER BY file_num, row_num LIMIT 1 BY study_id, profile_stable_id, sample_id, site1_entrez_gene_id, site1_chromosome, site1_position, "+
 			"site1_region_number, site1_ensembl_transcript_id, site2_entrez_gene_id, site2_chromosome, site2_position, "+
 			"site2_region_number, site2_ensembl_transcript_id, event_info",
 		strings.Join(sel, ", "), src, gk("g1", "site1"), gk("g2", "site2"), rawDB)

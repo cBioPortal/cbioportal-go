@@ -12,7 +12,8 @@ import (
 // and sort one row per cell (billions on all of datahub):
 //
 //   - alterationLines holds a matrix staged as lines (ingest) one row per
-//     gene and profile, with the line's values in its file's sample order,
+//     gene and profile, with the line's values in its file's sample order
+//     and its place in the file (row_base),
 //     sorted by study, profile and gene, so a read of a few genes or of one
 //     profile reads only their rows;
 //   - alterationSamples holds each such file's samples, the portal's copy
@@ -61,7 +62,8 @@ func alterationLinesSQL(c *client, rawDB, targetDB string) string {
 		}
 		parts = append(parts, fmt.Sprintf(
 			"SELECT l.study_id AS cancer_study_identifier, l.profile_stable_id AS profile_type, "+
-				"gk.resolved_hugo_gene_symbol AS hugo_gene_symbol, '%[5]s' AS stage_table, l.source_file AS source_file, l.values AS values "+
+				"gk.resolved_hugo_gene_symbol AS hugo_gene_symbol, '%[5]s' AS stage_table, l.source_file AS source_file, l.values AS values, "+
+				"l.row_base AS row_base "+
 				"FROM (SELECT study_id, source_file, profile_stable_id, %[1]s AS gene_key, %[2]s AS entrez_gene_id, `values`, row_base "+
 				"FROM `%[3]s`.`%[4]s` WHERE cells > 0) l%[6]s"+
 				" WHERE gk.first_row = 0 OR gk.first_row = l.row_base + 1",
@@ -69,7 +71,7 @@ func alterationLinesSQL(c *client, rawDB, targetDB string) string {
 	}
 	if len(parts) == 0 {
 		return "SELECT '' AS cancer_study_identifier, '' AS profile_type, '' AS hugo_gene_symbol, '' AS stage_table, " +
-			"'' AS source_file, CAST([] AS Array(String)) AS values WHERE 0"
+			"'' AS source_file, CAST([] AS Array(String)) AS values, toUInt64(0) AS row_base WHERE 0"
 	}
 	return strings.Join(parts, " UNION ALL ")
 }

@@ -64,6 +64,13 @@ type DataFile struct {
 	PatientLevel       string
 	PivotThreshold     string
 	SortOrder          string
+	// SourceStableID is the profile a Z-score or gene set profile is
+	// computed from (source_stable_id).
+	SourceStableID string
+	// Description and ReferenceGenomeID are a segment file's description
+	// and reference_genome_id.
+	Description       string
+	ReferenceGenomeID string
 	// VariantClassificationFilter is the MAF meta file's
 	// variant_classification_filter (the Variant_Classification values the
 	// importer leaves out) as a JSON array, or empty when the file has no
@@ -274,6 +281,9 @@ func Scan(dir string) (*Study, error) {
 			PatientLevel:                meta.Get("patient_level"),
 			PivotThreshold:              meta.Get("pivot_threshold_value"),
 			SortOrder:                   meta.Get("value_sort_order"),
+			SourceStableID:              meta.Get("source_stable_id"),
+			Description:                 meta.Get("description"),
+			ReferenceGenomeID:           meta.Get("reference_genome_id"),
 			VariantClassificationFilter: variantClassificationFilter(meta),
 			EntityMetaProperties:        splitList(meta.Get("generic_entity_meta_properties")),
 			Layout:                      layout,

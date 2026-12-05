@@ -339,7 +339,8 @@ func (b *prodBuilder) steps() []prodObject {
   ifNull(m.`+"`alleleSpecificCopyNumber.clonal`"+`, '') AS ascn_clonal,
   ifNull(toString(m.`+"`alleleSpecificCopyNumber.minorCopyNumber`"+`), '') AS ascn_minor_copy_number,
   ifNull(toString(m.`+"`alleleSpecificCopyNumber.expectedAltCopies`"+`), '') AS ascn_expected_alt_copies,
-  ifNull(toString(m.`+"`alleleSpecificCopyNumber.totalCopyNumber`"+`), '') AS ascn_total_copy_number
+  ifNull(toString(m.`+"`alleleSpecificCopyNumber.totalCopyNumber`"+`), '') AS ascn_total_copy_number,
+  toUInt32(0) AS file_num, toUInt64(0) AS row_num
 FROM {p}.mutation_derived m
 WHERE m.molecularProfileId IN (SELECT molecular_profile_id FROM {t}.prod_profile
   WHERE alteration_type IN ('MUTATION_EXTENDED', 'MUTATION_UNCALLED'))`))
@@ -396,6 +397,7 @@ WHERE m.molecularProfileId IN (SELECT molecular_profile_id FROM {t}.prod_profile
 		"ifNull(ada.driver_tiers_filter_annotation, '') AS cbp_driver_tiers_annotation",
 		"ifNull(v.annotation_json, '') AS namespace_columns",
 	}
+	sv = append(sv, "toUInt32(0) AS file_num", "toUInt64(0) AS row_num")
 	for _, n := range svStringColumns {
 		sv = append(sv, naText("v.`"+n+"`")+" AS `"+n+"`")
 	}

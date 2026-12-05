@@ -12,6 +12,7 @@ The tools themselves are in the [rewrite/](../../rewrite/) folder.
 |---|---|
 | [Method](method.md) | How the rewrite was built and checked against Java. |
 | [Parity with Java](parity.md) | The tools that compare go's answers with Java's, including the nightly job. |
+| [Java-schema copy](java-schema.md) | Writing a go import in Java's database schema, so Java cBioPortal can serve it. |
 | [Java quirks](java-quirks.md) | Odd or buggy Java behaviour: what go copies, what it fixes, and what it cannot match. |
 | [API coverage](api-coverage.md) | Every Java endpoint, whether go serves it, and which tests cover it. |
 | [Benchmark](benchmark.md) | Speed, memory and cost of go compared with Java, for both the API and the importer. |

@@ -10,11 +10,14 @@ import (
 // sourceHeaderTable records, per staged file of the tables in
 // headerTables, each data column's header exactly as the file writes it,
 // which the sanitized column name loses. The transform keys timeline event
-// data by it, as cbioportal-core's ImportTimelineData does.
+// data by it, as cbioportal-core's ImportTimelineData does, and the Java
+// schema copy (rewrite/java-v7-to-go/javaschema) names namespace values by
+// it, as cbioportal-core's NamespaceColumnParser does.
 const sourceHeaderTable = "source_header"
 
 // headerTables are the staging tables whose files' headers are recorded.
-var headerTables = map[string]bool{"timeline": true}
+var headerTables = map[string]bool{"timeline": true, "mutation_extended": true, "mutation_uncalled": true,
+	"structural_variant": true, "cna_discrete_long": true}
 
 // recordHeader replaces the recorded header of one staged file: position
 // is the column's 0-based index in the header, column its staged name.

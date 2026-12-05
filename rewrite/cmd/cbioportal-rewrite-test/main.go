@@ -17,6 +17,7 @@ import (
 
 	"github.com/cbioportal/cbioportal-go/internal/cli"
 	ch "github.com/cbioportal/cbioportal-go/internal/clickhouse"
+	"github.com/cbioportal/cbioportal-go/rewrite/java-v7-to-go/javaschema"
 	"github.com/cbioportal/cbioportal-go/rewrite/java-v7-to-go/mirror"
 	"github.com/cbioportal/cbioportal-go/rewrite/java-v7-to-go/parity"
 	"github.com/cbioportal/cbioportal-go/rewrite/java-v7-to-go/validatorparity"
@@ -42,7 +43,7 @@ func newRoot() *cobra.Command {
 Each migration is one command group.`,
 	}
 	javaV7 := &cobra.Command{Use: "java-v7-to-go", Short: "compare go with Java cBioPortal v7 (www.cbioportal.org)"}
-	javaV7.AddCommand(mirror.Command(), parity.Command(), validatorparity.Command())
+	javaV7.AddCommand(mirror.Command(), parity.Command(), validatorparity.Command(), javaschema.Command())
 	root.AddCommand(javaV7)
 	cli.AddVersion(root, name)
 	return root

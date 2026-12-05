@@ -9,7 +9,10 @@
 # The database is built the way the cbioportal/cbioportal image's own tools
 # build one: its ClickHouse schema and seed, cbioportal-core's importer for
 # the gene panels, gene sets and studies, then its derived-table script.
-# Env: IMAGE (cbioportal/cbioportal:master), CLICKHOUSE_URL
+# Env: IMAGE (cbioportal/cbioportal:master), DB (java_e2e: the database the
+# Java backend reads, e.g. one go wrote with `cbioportal-rewrite-test
+# java-v7-to-go java-schema write`), JAVA_HEAP (2g: the backend's heap; its
+# container may use half as much again), CLICKHOUSE_URL
 # (http://localhost:18123; reached from the containers over the host
 # network), CLICKHOUSE_CONTAINER (the ClickHouse server container, for
 # clickhouse-client; found by its image when only one runs), JAVA_PORT (18095), PORTAL_PROPERTIES (the frontend
@@ -20,7 +23,7 @@ set -euo pipefail
 IMAGE=${IMAGE:-cbioportal/cbioportal:master}
 CH=${CLICKHOUSE_URL:-http://localhost:18123}
 PORT=${JAVA_PORT:-18095}
-DB=java_e2e
+DB=${DB:-java_e2e}
 WORK="$(cd "$(dirname "$0")/.." && pwd)/bin/java-oracle"
 mkdir -p "$WORK"
 chq() { curl -sf "$CH" --data-binary "$1"; }
@@ -73,6 +76,8 @@ done'
     < "$WORK/scripts/populate_derived_tables.sql"
   ;;
 start)
+  # The backend's user may read the database; `db` creates the user.
+  chq "GRANT ALL ON $DB.* TO java_oracle"
   props=${PORTAL_PROPERTIES:-"$(cd "$(dirname "$0")/.." && pwd)/frontend/end-to-end-test/local/runtime-config/portal.properties"}
   host=$(echo "$CH" | sed -E 's#^https?://##')
   # The e2e portal properties, pointed at java_e2e.
@@ -84,8 +89,9 @@ start)
   # Release images ship one Spring Boot jar; master images the classes and libraries.
   main=(-cp '/cbioportal-webapp:/cbioportal-webapp/lib/*' org.cbioportal.PortalApplication)
   docker run --rm --entrypoint sh "$IMAGE" -c 'test -f /cbioportal-webapp/app.jar' && main=(-jar /cbioportal-webapp/app.jar)
-  docker run -d --name java-oracle --network host -v "$WORK/application.properties:/cbioportal-webapp/application.properties:ro" \
-    --entrypoint java "$IMAGE" -Xms512m -Xmx2g "${main[@]}" \
+  heap=${JAVA_HEAP:-2g}
+  docker run -d --name java-oracle --network host --memory "$(( ${heap%g} * 1536 ))m" -v "$WORK/application.properties:/cbioportal-webapp/application.properties:ro" \
+    --entrypoint java "$IMAGE" -Xms512m -Xmx"$heap" "${main[@]}" \
     --spring.config.location=file:/cbioportal-webapp/application.properties --authenticate=false --session.service.url="${SESSION_SERVICE_URL:-}" \
     --session.service.user="${SESSION_SERVICE_USER:-}" --session.service.password="${SESSION_SERVICE_PASSWORD:-}" \
     --session.endpoint.publisher-api-key="${PUBLISHER_API_KEY:-}" \

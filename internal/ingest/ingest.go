@@ -455,6 +455,7 @@ func IngestStudyAt(c *ch.Client, s *parser.Study, imported time.Time) ([]FileSta
 	var meta errgroup.Group
 	meta.Go(func() error { return ingestStudyMeta(c, s, imported) })
 	meta.Go(func() error { return ingestProfiles(c, s) })
+	meta.Go(func() error { return ingestSegFiles(c, s) })
 	meta.Go(func() error { return ingestProfileSamples(c, s) })
 	meta.Go(func() error { return ingestGenePanels(c, s) })
 	meta.Go(func() error { return ingestClinicalMeta(c, s) })
