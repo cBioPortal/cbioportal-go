@@ -38,8 +38,13 @@ Each run does this:
 4. It writes those studies' rows of the `*_derived` tables the Java backend
    reads for the study view. Most are copied from go's own, which have the
    same rows. The others are built from the copy's own tables.
+5. Last, it records each written study's go import time. A run that stops
+   partway leaves that time empty, so the next run deletes the half-written
+   study and writes it again.
 
-A run with no changed studies writes nothing.
+A run with no changed studies writes nothing. On ClickHouse Cloud, a
+first run with msk_impact_2017 and brca_tcga_pan_can_atlas_2018 took about
+5 minutes, most of it copying the derived matrix table.
 
 ## Running it
 

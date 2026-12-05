@@ -2,6 +2,7 @@ package javaschema
 
 import (
 	"bytes"
+	"encoding/json"
 	"fmt"
 	"regexp"
 	"slices"
@@ -109,7 +110,8 @@ func Write(cfg Config) error {
 		name string
 		fn   func() error
 	}{{"namespace layouts", w.namespaceLayouts}, {"mutations", w.mutations}, {"copy number events", w.cnaEvents},
-		{"structural variants", w.structuralVariants}, {"derived tables", w.derived}, {"id counters", w.saveSequences}} {
+		{"structural variants", w.structuralVariants}, {"derived tables", w.derived}, {"id counters", w.saveSequences},
+		{"import dates", w.importDates}} {
 		if err := step(s.name, s.fn); err != nil {
 			return err
 		}
@@ -122,6 +124,8 @@ type writer struct {
 	j   *ch.Client
 	// studyCols caches the study column of go's tables ("" when none).
 	studyCols map[string]string
+	// importTimes are go's import times of the studies being written.
+	importTimes map[string]string
 }
 
 // idColumns are the internal id columns of go's tables that are numbered
@@ -177,8 +181,9 @@ func (w *writer) sql(s string) (string, error) {
 var eachFile = regexp.MustCompile(`^EACH FILE (_go_[a-z_]+) `)
 
 // run runs a step. "EACH FILE <table> <sql>" runs the SQL once for each row
-// of a _go_ table of files, with {profile}, {study}, {file}, {stage} and
-// {keep} (the file's columns to keep) filled in.
+// of a _go_ table of files, with {profile}, {study}, {file}, {stage},
+// {columns} (the file's column count) and {counts} (how often each column
+// is kept) filled in from the file's keep list.
 func (w *writer) run(step string) error {
 	m := eachFile.FindStringSubmatch(step)
 	if m == nil {
@@ -200,14 +205,58 @@ func (w *writer) run(step string) error {
 	}
 	tmpl := step[len(m[0]):]
 	for _, f := range files {
+		counts, err := columnCounts(f[4])
+		if err != nil {
+			return fmt.Errorf("%s: %w", f[2], err)
+		}
+		parts := make([]string, len(counts))
+		for i, c := range counts {
+			parts[i] = strconv.Itoa(c)
+		}
+		countsSQL := "[" + strings.Join(parts, ",") + "]"
 		q := strings.NewReplacer("{profile}", f[0], "{study}", "'"+sqlString(f[1])+"'", "{file}", "'"+sqlString(f[2])+"'",
-			"{stage}", "'"+sqlString(f[3])+"'", "{keep}", f[4]).Replace(tmpl)
+			"{stage}", "'"+sqlString(f[3])+"'", "{columns}", strconv.Itoa(len(counts)), "{counts}", countsSQL).Replace(tmpl)
 		if _, err := w.exec(q); err != nil {
 			return fmt.Errorf("%s: %w", f[2], err)
 		}
 	}
 	return nil
 }
+
+// pickColumns is a matrix line's stored values: the values of the file's
+// kept columns, in file order, each as often as it is kept (a patient-level
+// column stands for each of the patient's samples) and followed by a comma.
+// It walks the line beside {counts} rather than indexing it with a lambda,
+// which would copy the whole line once per kept column.
+func pickColumns(values string) string {
+	return "arrayStringConcat(arrayFlatten(arrayMap((v, c) -> arrayWithConstant(c, concat(trimBoth(v), ',')), " +
+		"arrayResize(" + values + ", {columns}, ''), {counts})))"
+}
+
+// columnCounts reads a file's keep list, its kept 1-based column numbers in
+// ascending order, as a count for each column up to the last kept one.
+func columnCounts(keep string) ([]int, error) {
+	var cols []int
+	if err := json.Unmarshal([]byte(keep), &cols); err != nil {
+		return nil, err
+	}
+	var counts []int
+	for i, c := range cols {
+		if c < 1 || (i > 0 && c < cols[i-1]) {
+			return nil, fmt.Errorf("keep list not ascending at %d", c)
+		}
+		for len(counts) < c {
+			counts = append(counts, 0)
+		}
+		counts[c-1]++
+	}
+	return counts, nil
+}
+
+// smallBlocks ends a per-file matrix query: the {counts} constant is
+// copied for every line of a block, so blocks of a few hundred lines keep a
+// file with thousands of samples small.
+const smallBlocks = " SETTINGS max_block_size = 256"
 
 // lookup maps x through a table's key and value columns (0 when the key
 // is missing). Both arrays come from one sorted list of pairs, so they
@@ -349,6 +398,10 @@ func (w *writer) plan() (removed, added []string, err error) {
 	}
 	sort.Strings(removed)
 	sort.Strings(added)
+	w.importTimes = map[string]string{}
+	for _, id := range added {
+		w.importTimes[id] = goStudies[id]
+	}
 	if _, err := w.j.Execute("CREATE TABLE _go_scope (study_id String) ENGINE = MergeTree ORDER BY study_id"); err != nil {
 		return nil, nil, err
 	}
@@ -415,12 +468,33 @@ func (w *writer) cancerStudies() error {
 		if f[7] != "" {
 			groups = strings.Join(javaHashSetOrder(strings.Split(f[7], ";")), ";")
 		}
-		row := []string{f[0], f[1], f[2], tsv(f[3]), tsv(f[4]), "1", nullIfEmpty(f[5]), nullIfEmpty(f[6]), groups, f[10], f[8], f[9]}
+		// The import date stays empty until the study is written in full
+		// (importDates), so a run that stops partway writes it again.
+		row := []string{f[0], f[1], f[2], tsv(f[3]), tsv(f[4]), "1", nullIfEmpty(f[5]), nullIfEmpty(f[6]), groups, f[10], `\N`, f[9]}
 		body.WriteString(strings.Join(row, "\t"))
 		body.WriteByte('\n')
 	}
 	return w.j.InsertStream("INSERT INTO cancer_study (cancer_study_id, cancer_study_identifier, type_of_cancer_id, name, "+
 		"description, public, pmid, citation, groups, status, import_date, reference_genome_id) FORMAT TabSeparated", &body)
+}
+
+// importDates sets the written studies' import dates to go's import times,
+// which marks them as written: the next run's plan writes again any study
+// whose date differs from go's.
+func (w *writer) importDates() error {
+	ids := make([]string, 0, len(w.importTimes))
+	for id := range w.importTimes {
+		ids = append(ids, id)
+	}
+	sort.Strings(ids)
+	keys, times := make([]string, len(ids)), make([]string, len(ids))
+	for i, id := range ids {
+		keys[i] = "'" + sqlString(id) + "'"
+		times[i] = "'" + sqlString(w.importTimes[id]) + "'"
+	}
+	_, err := w.j.Execute(fmt.Sprintf("ALTER TABLE cancer_study UPDATE import_date = toDateTime64(transform(cancer_study_identifier, [%s], [%s], ''), 6) "+
+		"WHERE cancer_study_identifier IN (SELECT study_id FROM _go_scope)", strings.Join(keys, ", "), strings.Join(times, ", ")))
+	return err
 }
 
 // buckets writes _go_bucket: the bucket of each name whose place in a
@@ -698,9 +772,9 @@ var studySteps = []studyStep{
 	// lines.
 	{"_go_matrix_line rows", "EACH FILE _go_matrix_file INSERT INTO _go_matrix_line " +
 		"SELECT {profile}, " + lookup("l.hugo_gene_symbol", "hugo_gene_symbol", "genetic_entity_id", "gene") + " AS entity, l.row_base, " +
-		"arrayStringConcat(arrayMap(i -> concat(trimBoth(l.values[i]), ','), {keep})) " +
+		"" + pickColumns("l.values") + " " +
 		"FROM {g}.genetic_alteration_lines l " +
-		"WHERE l.cancer_study_identifier = {study} AND l.source_file = {file} AND l.stage_table = {stage} AND entity != 0"},
+		"WHERE l.cancer_study_identifier = {study} AND l.source_file = {file} AND l.stage_table = {stage} AND entity != 0" + smallBlocks},
 	{"genetic_alteration (matrices)", "INSERT INTO genetic_alteration (genetic_profile_id, genetic_entity_id, values) " +
 		"SELECT genetic_profile_id, genetic_entity_id, values FROM _go_matrix_line"},
 
@@ -725,8 +799,8 @@ var studySteps = []studyStep{
 		"row_base UInt64, values String) ENGINE = MergeTree ORDER BY (genetic_profile_id, row_base)"},
 	{"_go_ga_line rows", "EACH FILE _go_ga_file INSERT INTO _go_ga_line " +
 		"SELECT {profile}, l.study_id, l.entity_stable_id, l.row_base, " +
-		"arrayStringConcat(arrayMap(i -> concat(trimBoth(l.values[i]), ','), {keep})) FROM {r}.generic_assay_matrix_lines l " +
-		"WHERE l.study_id = {study} AND l.source_file = {file} ORDER BY l.row_base LIMIT 1 BY l.entity_stable_id"},
+		"" + pickColumns("l.values") + " FROM {r}.generic_assay_matrix_lines l " +
+		"WHERE l.study_id = {study} AND l.source_file = {file} ORDER BY l.row_base LIMIT 1 BY l.entity_stable_id" + smallBlocks},
 	// Entities are shared by all studies; a new one is numbered where it is
 	// first imported and keeps the properties of that study's file.
 	{"_go_ga_entity", "CREATE TABLE _go_ga_entity ENGINE = MergeTree ORDER BY id AS " +
@@ -765,8 +839,8 @@ var studySteps = []studyStep{
 		"SELECT genetic_profile_id, arrayStringConcat(arrayMap(i -> concat(toString(i), ','), ids)) FROM _go_gs_file"},
 	{"genetic_alteration (gene sets)", "EACH FILE _go_gs_file INSERT INTO genetic_alteration (genetic_profile_id, genetic_entity_id, values) " +
 		"SELECT {profile}, " + lookup("l.geneset_id", "external_id", "genetic_entity_id", "geneset") + " AS entity, " +
-		"arrayStringConcat(arrayMap(i -> concat(trimBoth(l.values[i]), ','), {keep})) FROM {r}.geneset_score_matrix_lines l " +
-		"WHERE l.study_id = {study} AND l.source_file = {file} AND entity != 0 ORDER BY l.row_base LIMIT 1 BY entity"},
+		"" + pickColumns("l.values") + " FROM {r}.geneset_score_matrix_lines l " +
+		"WHERE l.study_id = {study} AND l.source_file = {file} AND entity != 0 ORDER BY l.row_base LIMIT 1 BY entity" + smallBlocks},
 
 	// Long-format discrete copy number. A gene is its numeric Entrez id if
 	// that is known, or else its symbol (up to a "|") or an alias naming

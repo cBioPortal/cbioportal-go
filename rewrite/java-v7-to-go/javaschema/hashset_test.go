@@ -1,6 +1,7 @@
 package javaschema
 
 import (
+	"fmt"
 	"reflect"
 	"testing"
 )
@@ -51,5 +52,15 @@ func TestJavaHashSetIteration(t *testing.T) {
 	got = javaHashSetIteration(many, func(h int32) int32 { return h })
 	if got[0] != 1 || got[len(got)-1] != 17 {
 		t.Errorf("32 buckets: got %v", got)
+	}
+}
+
+func TestColumnCounts(t *testing.T) {
+	got, err := columnCounts("[2,3,3,5]")
+	if err != nil || fmt.Sprint(got) != "[0 1 2 0 1]" {
+		t.Fatalf("columnCounts = %v, %v", got, err)
+	}
+	if _, err := columnCounts("[3,2]"); err == nil {
+		t.Fatal("columnCounts accepted a list out of order")
 	}
 }
