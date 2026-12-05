@@ -12,8 +12,9 @@ import (
 // patients, also samples outside the selection (docs/rewrite/java-quirks.md).
 type mixedLevels map[string]map[string]bool
 
-// of returns the mixed-level attributes of the studies a study view request
-// body selects (studyViewFilter's studyIds and sampleIdentifiers), asking
+// of returns the mixed-level attributes of the studies a request body
+// selects (a study view filter's studyIds and sampleIdentifiers, or the
+// sample identifiers of a group comparison's groups), asking
 // origin A's clinical-attributes endpoint; nil when there are none or the
 // body names no studies.
 func (m mixedLevels) of(fa *fetcher, body string) map[string]bool {
@@ -24,6 +25,11 @@ func (m mixedLevels) of(fa *fetcher, body string) map[string]bool {
 				StudyID string `json:"studyId"`
 			} `json:"sampleIdentifiers"`
 		} `json:"studyViewFilter"`
+		Groups []struct {
+			SampleIdentifiers []struct {
+				StudyID string `json:"studyId"`
+			} `json:"sampleIdentifiers"`
+		} `json:"groups"`
 	}
 	if json.Unmarshal([]byte(body), &b) != nil {
 		return nil
@@ -31,6 +37,11 @@ func (m mixedLevels) of(fa *fetcher, body string) map[string]bool {
 	studies := slices.Clone(b.StudyViewFilter.StudyIDs)
 	for _, s := range b.StudyViewFilter.SampleIdentifiers {
 		studies = append(studies, s.StudyID)
+	}
+	for _, g := range b.Groups {
+		for _, s := range g.SampleIdentifiers {
+			studies = append(studies, s.StudyID)
+		}
 	}
 	slices.Sort(studies)
 	studies = slices.Compact(studies)
@@ -77,7 +88,8 @@ func (m mixedLevels) of(fa *fetcher, body string) map[string]bool {
 }
 
 // onlyAttributesDiffer reports whether two arrays of per-attribute
-// elements (attributeId) are the same apart from the elements of attrs.
+// elements (attributeId, or an enrichment's clinicalAttribute) are the
+// same apart from the elements of attrs.
 func onlyAttributesDiffer(ra, rb response, attrs map[string]bool, rq request, o compareOptions) bool {
 	ba, errA := ra.bytes()
 	bb, errB := rb.bytes()
@@ -100,7 +112,11 @@ func onlyAttributesDiffer(ra, rb response, attrs map[string]bool, rq request, o 
 			if !ok {
 				return nil, false
 			}
-			if id, _ := m["attributeId"].(string); !attrs[id] {
+			id, _ := m["attributeId"].(string)
+			if ca, ok := m["clinicalAttribute"].(map[string]any); ok {
+				id, _ = ca["clinicalAttributeId"].(string)
+			}
+			if !attrs[id] {
 				out = append(out, e)
 			}
 		}

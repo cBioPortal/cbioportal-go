@@ -31,43 +31,44 @@ func pathIs(re string) func(string) bool {
 }
 
 var (
-	isSession         = pathIs(`^/api/session(/|$)`)
-	isCustomCounts    = pathIs(`^/api/custom-data-counts/fetch$`)
-	isInfo            = pathIs(`^/api/info$`)
-	isAPIDocs         = pathIs(`^/api/(v2|v3)/api-docs(/|$)`)
-	isMissingProxy    = pathIs(`^/api/(matchminer|proxy)(/|$)`)
-	isStudyList       = pathIs(`^/api/studies$`)
-	isStudy           = pathIs(`^/api/studies/[^/]+$`)
-	isLegacyStudies   = pathIs(`^/api/legacy/studies(/[^/]+)?$`)
-	isStudyClinical   = pathIs(`^/api/studies/[^/]+/clinical-data$`)
-	isStudiesFetch    = pathIs(`^/api/studies/fetch$`)
-	isKeywordList     = pathIs(`^/api/(samples|patients)$`)
-	isClinicalTable   = pathIs(`^/api/clinical-data-table/fetch$`)
-	isProfileSamples  = pathIs(`^/api/molecular-profile-sample-counts/fetch$`)
-	isCaseListCounts  = pathIs(`^/api/sample-lists-counts/fetch$`)
-	isListMutations   = pathIs(`^/api/molecular-profiles/[^/]+/mutations(/fetch)?$`)
-	isEntityList      = pathIs(`^/api/(studies/[^/]+/)?(samples|patients)$`)
-	isTreatmentRows   = pathIs(`^/api/treatments/(patient|sample)$`)
-	isClinicalFetch   = pathIs(`^/api/clinical-data/fetch$`)
-	isEventPatients   = pathIs(`^/api/(clinical-events-meta|survival-data)/fetch$`)
-	isSVCounts        = pathIs(`^/api/structuralvariant-counts/fetch$`)
-	isGisticRegions   = pathIs(`^/api/studies/[^/]+/significant-copy-number-regions$`)
-	isDiscreteCNAList = pathIs(`^/api/molecular-profiles/[^/]+/discrete-copy-number(/fetch)?$`)
-	isMolecularData   = pathIs(`^/api/(molecular-profiles/[^/]+/molecular-data(/fetch)?|molecular-data/fetch)$`)
-	isKeywordSorted   = pathIs(`^/api/(legacy/studies|genes|(studies/[^/]+/)?patients)/?$`)
-	isMutationsFetch  = pathIs(`^/api/(legacy/)?mutations/fetch$`)
-	isDataBinCounts   = pathIs(`^/api/(legacy/)?(genomic|generic-assay)-data-bin-counts/fetch$`)
-	isAltEnrichments  = pathIs(`^/api/(legacy/)?alteration-enrichments/fetch$`)
-	isEntityClinical  = pathIs(`^/api/studies/[^/]+/(patients|samples)/[^/]+/clinical-data$`)
-	isClinicalEvents  = pathIs(`^/api/studies/[^/]+/(patients/[^/]+/)?clinical-events$`)
-	isLegacyPost      = pathIs(`^/api/legacy/`)
-	isGenomicCounts   = pathIs(`^/api/(legacy/)?genomic-data-counts/fetch$`)
-	isGenericAssayAll = pathIs(`^/api/generic_assay_data/fetch$`)
-	isContEnrichments = pathIs(`^/api/(legacy/)?(expression|generic-assay)-enrichments/fetch$`)
-	isVariantCounts   = pathIs(`^/api/molecular-profiles/[^/]+/variant-counts/fetch$`)
-	isClinicalCounts  = pathIs(`^/api/(legacy/)?clinical-data-counts/fetch$`)
-	isClinicalBins    = pathIs(`^/api/(legacy/)?clinical-data-bin-counts/fetch$`)
-	isMetaIgnored     = pathIs(`^/api/(sample-lists|gene-panels|resource-definitions|mutation-data-counts|structural-variant)/fetch$`)
+	isSession                        = pathIs(`^/api/session(/|$)`)
+	isCustomCounts                   = pathIs(`^/api/custom-data-counts/fetch$`)
+	isInfo                           = pathIs(`^/api/info$`)
+	isAPIDocs                        = pathIs(`^/api/(v2|v3)/api-docs(/|$)`)
+	isMissingProxy                   = pathIs(`^/api/(matchminer|proxy)(/|$)`)
+	isStudyList                      = pathIs(`^/api/studies$`)
+	isStudy                          = pathIs(`^/api/studies/[^/]+$`)
+	isLegacyStudies                  = pathIs(`^/api/legacy/studies(/[^/]+)?$`)
+	isStudyClinical                  = pathIs(`^/api/studies/[^/]+/clinical-data$`)
+	isStudiesFetch                   = pathIs(`^/api/studies/fetch$`)
+	isKeywordList                    = pathIs(`^/api/(samples|patients)$`)
+	isClinicalTable                  = pathIs(`^/api/clinical-data-table/fetch$`)
+	isProfileSamples                 = pathIs(`^/api/molecular-profile-sample-counts/fetch$`)
+	isCaseListCounts                 = pathIs(`^/api/sample-lists-counts/fetch$`)
+	isListMutations                  = pathIs(`^/api/molecular-profiles/[^/]+/mutations(/fetch)?$`)
+	isEntityList                     = pathIs(`^/api/(studies/[^/]+/)?(samples|patients)$`)
+	isTreatmentRows                  = pathIs(`^/api/treatments/(patient|sample)$`)
+	isClinicalFetch                  = pathIs(`^/api/clinical-data/fetch$`)
+	isEventPatients                  = pathIs(`^/api/(clinical-events-meta|survival-data)/fetch$`)
+	isSVCounts                       = pathIs(`^/api/structuralvariant-counts/fetch$`)
+	isGisticRegions                  = pathIs(`^/api/studies/[^/]+/significant-copy-number-regions$`)
+	isDiscreteCNAList                = pathIs(`^/api/molecular-profiles/[^/]+/discrete-copy-number(/fetch)?$`)
+	isMolecularData                  = pathIs(`^/api/(molecular-profiles/[^/]+/molecular-data(/fetch)?|molecular-data/fetch)$`)
+	isKeywordSorted                  = pathIs(`^/api/(legacy/studies|genes|(studies/[^/]+/)?patients)/?$`)
+	isMutationsFetch                 = pathIs(`^/api/(legacy/)?mutations/fetch$`)
+	isDataBinCounts                  = pathIs(`^/api/(legacy/)?(genomic|generic-assay)-data-bin-counts/fetch$`)
+	isAltEnrichments                 = pathIs(`^/api/(legacy/)?alteration-enrichments/fetch$`)
+	isEntityClinical                 = pathIs(`^/api/studies/[^/]+/(patients|samples)/[^/]+/clinical-data$`)
+	isClinicalEvents                 = pathIs(`^/api/studies/[^/]+/(patients/[^/]+/)?clinical-events$`)
+	isLegacyPost                     = pathIs(`^/api/legacy/`)
+	isGenomicCounts                  = pathIs(`^/api/(legacy/)?genomic-data-counts/fetch$`)
+	isGenericAssayAll                = pathIs(`^/api/generic_assay_data/fetch$`)
+	isContEnrichments                = pathIs(`^/api/(legacy/)?(expression|generic-assay)-enrichments/fetch$`)
+	isVariantCounts                  = pathIs(`^/api/molecular-profiles/[^/]+/variant-counts/fetch$`)
+	isClinicalCounts                 = pathIs(`^/api/(legacy/)?clinical-data-counts/fetch$`)
+	isClinicalBins                   = pathIs(`^/api/(legacy/)?clinical-data-bin-counts/fetch$`)
+	isColumnStoreClinicalEnrichments = pathIs(`^/api/not-ready-yet/clinical-data-enrichments/fetch$`)
+	isMetaIgnored                    = pathIs(`^/api/(sample-lists|gene-panels|resource-definitions|mutation-data-counts|structural-variant)/fetch$`)
 )
 
 // paged reports a request for one page of a list.
@@ -466,6 +467,15 @@ var expectations = []expectation{
 	{
 		match:   func(m, p string, q url.Values, b string) bool { return m == "POST" && isClinicalCounts(p) },
 		options: `known-if-mixed-level="for an attribute some selected studies store per patient and others per sample, Java's ClickhouseClinicalDataMapper counts every sample of the selected patients, also samples outside the selection; go counts the selected samples (Fixed in go; docs/rewrite/java-quirks.md)"`,
+	},
+	{
+		match: func(m, p string, q url.Values, b string) bool {
+			return m == "POST" && isColumnStoreClinicalEnrichments(p)
+		},
+		options: `known-if-mixed-level="for a categorical attribute some of the groups' studies store per patient and others per sample, Java's ` +
+			`ClickhouseClinicalDataMapper joins every value row to all samples of its patient, so a patient's sample values count once for each of ` +
+			`the patient's samples in the group; go counts each sample's value once, as Java's /api/clinical-data-enrichments/fetch does ` +
+			`(Fixed in go; docs/rewrite/java-quirks.md)"`,
 	},
 	{
 		match:   func(m, p string, q url.Values, b string) bool { return isCaseListCounts(p) },

@@ -1,6 +1,7 @@
 package main
 
 import (
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"testing"
@@ -45,5 +46,21 @@ func TestMixedLevelAttributes(t *testing.T) {
 	}
 	if onlyAttributesDiffer(resp("["+age+","+histology(1)+"]"), resp(`[{"attributeId":"AGE","counts":[{"value":"50","count":4}]},`+histology(2)+"]"), attrs, request{}, defaultOptions()) {
 		t.Error("a difference in AGE was accepted")
+	}
+
+	// A group comparison names its studies in its groups, and an
+	// enrichment names its attribute in clinicalAttribute.
+	if got := m.of(fa, `{"groups":[{"sampleIdentifiers":[{"studyId":"c"}]},{"sampleIdentifiers":[{"studyId":"d"}]}]}`); len(got) != 1 || !got["HISTOLOGY"] {
+		t.Fatalf("groups: mixed-level attributes %v", got)
+	}
+	enrichment := func(id string, score float64) string {
+		return fmt.Sprintf(`{"clinicalAttribute":{"clinicalAttributeId":%q},"score":%g}`, id, score)
+	}
+	if !onlyAttributesDiffer(resp("["+enrichment("AGE", 1)+","+enrichment("HISTOLOGY", 45.1)+"]"),
+		resp("["+enrichment("AGE", 1)+","+enrichment("HISTOLOGY", 87.5)+"]"), attrs, request{}, defaultOptions()) {
+		t.Error("an enrichment difference in HISTOLOGY only was not accepted")
+	}
+	if onlyAttributesDiffer(resp("["+enrichment("AGE", 1)+"]"), resp("["+enrichment("AGE", 2)+"]"), attrs, request{}, defaultOptions()) {
+		t.Error("an enrichment difference in AGE was accepted")
 	}
 }
