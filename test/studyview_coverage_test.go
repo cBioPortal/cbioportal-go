@@ -372,6 +372,34 @@ func TestContractCustomDataBinCounts(t *testing.T) {
 	})
 }
 
+// A sample listed twice in custom data is binned twice, as in Java, but
+// still counts once against NA: NA is the samples with no value at all.
+func TestContractCustomDataBinCountsRepeatedSample(t *testing.T) {
+	requireAPI(t)
+	var created struct {
+		ID string `json:"id"`
+	}
+	post(t, "/api/session/custom_data", map[string]any{
+		"displayName": "contract repeated", "datatype": "NUMBER", "patientAttribute": false,
+		"origin": []string{"study_es_0"},
+		"data": []map[string]any{
+			{"studyId": "study_es_0", "sampleId": "TCGA-A1-A0SB-01", "patientId": "TCGA-A1-A0SB", "value": "10"},
+			{"studyId": "study_es_0", "sampleId": "TCGA-A1-A0SB-01", "patientId": "TCGA-A1-A0SB", "value": "20"},
+		},
+	}, &created)
+	var bins []map[string]any
+	postNumbers(t, "/api/custom-data-bin-counts/fetch", map[string]any{
+		"attributes": []map[string]string{{"attributeId": created.ID}},
+		"studyViewFilter": map[string]any{"sampleIdentifiers": esSamples(
+			"TCGA-A1-A0SB-01", "TCGA-A1-A0SD-01", "TCGA-A1-A0SE-01")},
+	}, &bins)
+	wantEq(t, binRows(bins, "attributeId"), []string{
+		"start=10 end=10 count=1 attributeId=" + created.ID,
+		"start=20 end=20 count=1 attributeId=" + created.ID,
+		"specialValue=NA count=2 attributeId=" + created.ID,
+	})
+}
+
 // ------------------------------------------------------- treatments ----
 
 type treatmentRow struct {

@@ -415,15 +415,18 @@ func (s Server) customDataBinCountsFetch(w http.ResponseWriter, r *http.Request)
 		}
 		values := func(samples map[string]bool) []databin.Value {
 			var out []databin.Value
-			n := 0
+			// Every row is binned, as in Java, but NA counts the samples
+			// without any row, so a sample listed twice is not taken off twice.
+			withValue := map[string]bool{}
 			for _, d := range sess.Data {
-				if samples[d.StudyID+"\x00"+d.SampleID] {
+				k := d.StudyID + "\x00" + d.SampleID
+				if samples[k] {
 					out = append(out, databin.Value{Value: d.Value, Count: 1})
-					n++
+					withValue[k] = true
 				}
 			}
-			if len(samples) > n {
-				out = append(out, databin.Value{Value: "NA", Count: len(samples) - n})
+			if len(samples) > len(withValue) {
+				out = append(out, databin.Value{Value: "NA", Count: len(samples) - len(withValue)})
 			}
 			return out
 		}
