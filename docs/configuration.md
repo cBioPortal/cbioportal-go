@@ -570,11 +570,8 @@ Which studies a user can read:
   data, so they are checked in the same way.
 - A study's `readPermission` in `/api/studies` also depends on its import
   status, but only when `study_availability.enabled=true`. Then a study
-  that is still being imported (status not 1) is not readable. Java's
-  main branch applies this rule whatever the setting says. go follows the
-  setting, which matches production: production (v7.1.2) ignores the
-  status, and every study there has status 0. So with the setting on, go
-  behaves like Java's main branch, and with it off, like production.
+  that is still being imported (status not 1) is not readable. Java
+  does the same.
 
 Login sessions end after 30 minutes without activity. They are kept in the
 server's memory, so a restart logs everyone out. They can be kept in Redis

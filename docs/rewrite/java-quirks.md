@@ -85,7 +85,7 @@ A few more terms used below:
 
 ## What go fixes
 
-This table collects all 38 fixes in one place. It shows what a client gets
+This table collects all 37 fixes in one place. It shows what a client gets
 from go that it would not get from Java. Most fixes are in the API. The
 last three are in the importer: go keeps data that Java throws away, or
 stores less where Java stores empty rows.
@@ -95,7 +95,6 @@ stores less where Java stores empty rows.
 | A path with a trailing slash, such as `/api/studies/` or `/study/summary/` | Java from v7.2.4 answers 404 for every such API path, and for the portal pages `/index/`, `/index.html/` and `/study/summary/`. Before that, only a POST to an older multi-study endpoint (`clinical-data/fetch/`, `survival-data/fetch/`, …) failed: a 400 for bad JSON, an empty 400 for `generic_assay_data`, a 500 for any other body. | go answers as it does without the slash. |
 | A number with a fraction where the body wants a whole number (`"entrezGeneIds": [100.7]`) | Java drops the fraction and reads gene 100. | go refuses the request as malformed, as Java does for any other bad value. A whole number written as a decimal (`100.0`, `1e2`) is read as that number by both. |
 | A field the filter does not have in the body of an older fetch endpoint (`molecular-profiles/fetch`, `patients/fetch`, the multi-study filters, …) | Java answers 200 with an empty body. | go skips the field and answers as without it. |
-| Study availability | Java marks a study that is being imported as not readable (`readPermission: false`), whatever the setting says. | go does this only when `study_availability.enabled` is on, as the setting's name says. |
 | `studies/fetch`, `/api/legacy/studies` | Java reports `allSampleCount: 1`. | go reports the number of samples in the study's `_all` sample list. |
 | `studies/fetch`, `/api/legacy/studies`, `treatmentCount` | Java counts only timeline events of type `Treatment`, so a study whose events are typed `TREATMENT` reports 0 treated patients. | go counts both spellings, as `GET /api/studies` does in Java too. |
 | Study list, `resourceCounts` | Java also counts resources of other studies that share a resource id. | go counts only this study's resources. |
@@ -195,7 +194,7 @@ asks every crawler to stay away and the sitemaps answer 404, whatever
 | `GET /api/studies?projection=ID` returns an empty list. | ColumnStoreStudyController | Copied. | TestContractStudyProjections |
 | `GET /api/studies?projection=META` returns `[]` with no newline, plus the total count. | ColumnStoreStudyController | Copied. | TestOracleProjectionBehaviour, TestContractStudiesMeta |
 | `readPermission` ignores whether the study is public and ignores the PUBLIC group. | ColumnStoreStudyController.getAllStudies | Copied. | TestStudyReadable |
-| A study that is being imported (its status is not 1) is listed with `readPermission: false`, whatever `study_availability.enabled` says. This is Java's main branch. Production (v7.1.2) never does this. | ColumnStoreStudyController (master) | Fixed in go. go does this only when the setting is on, as the setting's name says. | TestContractStudyAvailability |
+| A study that is being imported (its status is not 1) is listed with `readPermission: false`, but only when `study_availability.enabled` is on. | ColumnStoreStudyController | Copied. | TestContractStudyAvailability |
 | `POST /api/studies/fetch` and the `/api/legacy/studies` endpoints report `allSampleCount: 1`. | www (legacy StudyMapper) | Fixed in go. go reports the size of the study's `_all` sample list. | known.go, corpus `studies-fetch-*` |
 | `POST /api/studies/fetch` and the `/api/legacy/studies` endpoints count only timeline events of type `Treatment` in `treatmentCount`. A study whose events are typed `TREATMENT`, such as gist_msk_2022, reports 0 treated patients. `GET /api/studies` counts both spellings. | legacy StudyMapper (`event_type = 'Treatment'`) | Fixed in go. Every study endpoint counts both spellings. | TestTreatmentCountBothSpellings, known.go |
 | `/api/legacy/studies` and `/api/legacy/studies/{studyId}` write the legacy model, not the column-store one: the nested cancer type is keyed `cancerTypeId` and comes before `allSampleCount`. The list's ID projection lists the studies by id, and META answers only the total count. A keyword is split at spaces, and each part must occur, case-sensitively, in the study's name or id or its cancer type's name or id. Matches come with names that start with the keyword first, then names containing `tcga`, then by name. Studies without sample lists are left out. | legacy StudyController, StudyMapper on ClickHouse | Copied. | TestContractLegacyStudies |
