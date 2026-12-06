@@ -199,13 +199,16 @@ statistics and errors.
 
 | Folder | What it contains |
 |---|---|
-| `cmd/cbioportal-import`, `cmd/cbioportal-api` | The two programs: the importer and the API server. |
+| `cmd/cbioportal-import`, `cmd/cbioportal-api` | The two main programs: the importer and the API server. |
+| `cmd/cbioportal-curate` | The program that runs a whole portal on one computer, with ClickHouse inside it, and its macOS app. |
 | `cmd/apibench` | A tool that times slow, heavy API requests. |
 | `cmd/e2ereport` | A tool that summarizes the results of an e2e test run. |
 | `internal/parser`, `internal/ingest` | Reading study files and streaming them into staging tables. |
 | `internal/studyimport` | Importing into a portal that is being served: the import lock and the import steps (`import-study`). |
 | `internal/datahub` | Checking out datahub studies with their large (LFS) files (`fetch-datahub`). |
 | `internal/reference` | Loading genes, aliases, cancer types and reference-genome genes from the seed file. |
+| `internal/validate` | The study validator (`cbioportal-import validate`). |
+| `internal/chdb` | Running ClickHouse inside a program (chDB), for `cbioportal-curate`. |
 | `internal/transform` | The SQL that builds the normalized model and the `*_derived` tables. |
 | `internal/api` | The API server: it puts the packages below together into one router. |
 | `internal/api/core` | What every handler uses: the server state, Java's error answers and parameter checks, paging, streaming JSON, the queries that read the big study tables, and the metadata cache. |
@@ -221,6 +224,7 @@ statistics and errors.
 | `internal/javaorder` | Code that reproduces the order in which Java collections list their items, where that order shows up in answers. |
 | `internal/config` | Reading settings, including an existing `portal.properties`. |
 | `internal/metrics` | Server metrics in the Prometheus format. |
+| `internal/cli`, `internal/buildinfo` | What the programs share: commands, flags, JSON output and exit codes (see [Command-line conventions](cli.md)), and the version number. |
 | `internal/clickhouse` | The client that talks to ClickHouse (next section). |
 | `ops/cbioportal.org` | The cBioPortal team's own jobs (`cbioportal-ops`): PR previews and hub.cbioportal.org imports. |
 | `rewrite/java-v7-to-go` | Tools for the move from Java cBioPortal, run as `cbioportal-rewrite-test java-v7-to-go ...`: the production mirror, the nightly parity check, and `paritydiff`, which sends the same requests to go and to another server (such as www) and compares the answers. Deleting the folder removes them. |
@@ -290,7 +294,7 @@ The results must match the Java backend (which uses commons-math and
 Datumbox) down to the last digit. CI runs `govulncheck`, which checks
 dependencies for known security problems, on every push.
 
-The project uses these seven libraries directly:
+The project uses these libraries directly:
 
 | Library | What it is for |
 |---|---|
@@ -300,6 +304,8 @@ The project uses these seven libraries directly:
 | `github.com/spf13/pflag` | GNU-style flags (`--db X` or `--db=X`), which may come before or after a folder name. Go's standard `flag` package stops reading flags at the first argument that is not a flag. |
 | `go.yaml.in/yaml/v3` | Reading YAML files: study tags and the gene set hierarchy. This is the YAML organization's maintained version of yaml.v3. |
 | `golang.org/x/crypto` | `bcrypt`, to check passwords for basic login against their stored hashes. |
+| `github.com/ebitengine/purego` | Loading the chDB library without cgo (a way for Go to call C code), for `cbioportal-curate`. |
+| `github.com/wailsapp/wails/v3` | The window of the macOS app, built by `make curate-app`. |
 | `golang.org/x/sync` | `singleflight`, so that many requests for the same data share one database query. |
 
 ## ClickHouse rules
