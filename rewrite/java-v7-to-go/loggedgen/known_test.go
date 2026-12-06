@@ -138,7 +138,7 @@ func TestExpect(t *testing.T) {
 		{"POST", "/api/survival-data/fetch", `{"attributeIdPrefix":"OS","patientIdentifiers":[{"studyId":"s","patientId":"P01"},{"studyId":"t","patientId":"P02"}]}`, "known="},
 		{"POST", "/api/structural-variant/fetch", `{"structuralVariantQueries":[{"gene1":{"hugoSymbol":"ALK"},"gene2":{"specialValue":"ANY_GENE"}}]}`, "known-if-b-fails="},
 		{"POST", "/api/structural-variant/fetch", `{"structuralVariantQueries":[{"gene1":{"entrezId":238}}]}`, "known-if-b-fails="},
-		{"POST", "/api/structural-variant/fetch", `{"structuralVariantQueries":[{"gene1":{"entrezId":238},"gene2":{"specialValue":"ANY_GENE"}}]}`, "known-if-b-empty="},
+		{"POST", "/api/structural-variant/fetch", `{"structuralVariantQueries":[{"gene1":{"entrezId":238},"gene2":{"specialValue":"ANY_GENE"}}]}`, ""},
 		// A slashed POST whose filter Java's interceptor leaves unparsed.
 		{"POST", "/api/clinical-data/fetch/?clinicalDataType=SAMPLE", `{"identifiers":[{"studyId":"s","entityId":"a"}]}`, "known-if-b-fails="},
 		{"POST", "/api/clinical-data/fetch/", `{}`, "known-if-b-fails="},
