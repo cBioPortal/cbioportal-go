@@ -85,7 +85,7 @@ A few more terms used below:
 
 ## What go fixes
 
-This table collects all 46 fixes in one place (the two trailing-slash
+This table collects all 49 fixes in one place (the two trailing-slash
 entries share a row). It shows what a client gets
 from go that it would not get from Java. Most fixes are in the API. The
 last four are in the importer: go keeps data that Java throws away or
