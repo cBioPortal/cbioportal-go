@@ -824,6 +824,29 @@ func TestContractCustomDataBinCountsUnknownAttribute(t *testing.T) {
 	}
 }
 
+// BasicDataBinner bins ids that are not custom charts as clinical attributes.
+// The not-ready-yet endpoint answers the clinical bins; the legacy path
+// /api/custom-data-bin-counts/fetch answers an empty body, as before.
+func TestContractCustomDataBinCountsFallBackToClinical(t *testing.T) {
+	requireAPI(t)
+	body := `{"attributes":[{"attributeId":"OS_MONTHS"}],"studyViewFilter":{"studyIds":["study_es_0"]}}`
+	for _, method := range []string{"STATIC", "DYNAMIC"} {
+		q := "?dataBinMethod=" + method
+		_, want := rawDo(t, "POST", "/api/clinical-data-bin-counts/fetch"+q, body)
+		if len(strings.TrimSpace(string(want))) < 5 {
+			t.Fatalf("%s: clinical bins are %s, want some bins", method, want)
+		}
+		resp, got := rawDo(t, "POST", "/api/not-ready-yet/custom-data-bin-counts/fetch"+q, body)
+		if resp.StatusCode != http.StatusOK || string(got) != string(want) {
+			t.Errorf("%s: %d %s, want %s", method, resp.StatusCode, got, want)
+		}
+		resp, got = rawDo(t, "POST", "/api/custom-data-bin-counts/fetch"+q, body)
+		if resp.StatusCode != http.StatusOK || strings.TrimSpace(string(got)) != "" {
+			t.Errorf("%s legacy path: %d %s, want an empty 200", method, resp.StatusCode, got)
+		}
+	}
+}
+
 // Mutation and structural variant profiles have no molecular data:
 // MolecularDataServiceImpl answers them as not found.
 func TestContractMolecularDataOfMutationProfile(t *testing.T) {

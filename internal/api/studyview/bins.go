@@ -118,15 +118,22 @@ func decodeBinRequest(r *http.Request, v any, key string) []json.RawMessage {
 	return filters
 }
 
+// binRequest is the body of the clinical and custom data bin counts.
+type binRequest struct {
+	Attributes []struct {
+		AttributeID string `json:"attributeId"`
+		binFilterOpts
+	} `json:"attributes"`
+	StudyViewFilter studyViewFilter `json:"studyViewFilter"`
+}
+
 func (s Server) clinicalDataBinCountsFetch(w http.ResponseWriter, r *http.Request) {
-	var f struct {
-		Attributes []struct {
-			AttributeID string `json:"attributeId"`
-			binFilterOpts
-		} `json:"attributes"`
-		StudyViewFilter studyViewFilter `json:"studyViewFilter"`
-	}
+	var f binRequest
 	rawFilters := decodeBinRequest(r, &f, "attributes")
+	s.clinicalBins(w, r, f, rawFilters)
+}
+
+func (s Server) clinicalBins(w http.ResponseWriter, r *http.Request, f binRequest, rawFilters []json.RawMessage) {
 	methods := rawBinMethods(rawFilters)
 	svf := f.StudyViewFilter
 	if len(f.Attributes) == 1 {
@@ -367,17 +374,28 @@ func (s Server) genericAssayDataBinCountsFetch(w http.ResponseWriter, r *http.Re
 	core.WriteJSON(w, out)
 }
 
+// anyCustomSession reports whether one of the attributes is a saved custom chart.
+func (s Server) anyCustomSession(f binRequest) bool {
+	for _, a := range f.Attributes {
+		if _, ok := s.SessionData("custom_data", a.AttributeID); ok {
+			return true
+		}
+	}
+	return false
+}
+
 // customDataBinCountsFetch bins numeric custom-chart data (custom_data
 // sessions) over the filtered samples.
 func (s Server) customDataBinCountsFetch(w http.ResponseWriter, r *http.Request) {
-	var f struct {
-		Attributes []struct {
-			AttributeID string `json:"attributeId"`
-			binFilterOpts
-		} `json:"attributes"`
-		StudyViewFilter studyViewFilter `json:"studyViewFilter"`
+	var f binRequest
+	rawFilters := decodeBinRequest(r, &f, "attributes")
+	// Java's not-ready-yet endpoint bins ids that are not custom charts as
+	// clinical attributes.
+	if core.IsNotReadyYetAlias(r) && !s.anyCustomSession(f) {
+		s.clinicalBins(w, r, f, rawFilters)
+		return
 	}
-	methods := rawBinMethods(decodeBinRequest(r, &f, "attributes"))
+	methods := rawBinMethods(rawFilters)
 	svf := f.StudyViewFilter
 	if len(f.Attributes) == 1 {
 		svf = svf.withoutCustom(f.Attributes[0].AttributeID)
