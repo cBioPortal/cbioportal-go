@@ -59,6 +59,19 @@ func TestContractSamplesKeywordSortBy(t *testing.T) {
 	wantEq(t, ids(page, "sampleId"), want[:3])
 }
 
+// ClickhouseSampleMapper's sortAndLimit writes two ORDER BY clauses when a
+// keyword search has a sortBy and a projection other than ID, so Java answers
+// 500. go answers with the same order as for projection=ID.
+func TestContractSamplesKeywordSortByFullProjection(t *testing.T) {
+	requireAPI(t)
+	for _, projection := range []string{"", "&projection=SUMMARY", "&projection=DETAILED"} {
+		var byID, full []map[string]any
+		get(t, "/api/samples?keyword=sample&projection=ID&sortBy=sampleId&direction=DESC", &byID)
+		get(t, "/api/samples?keyword=sample&sortBy=sampleId&direction=DESC"+projection, &full)
+		wantEq(t, ids(full, "sampleId"), ids(byID, "sampleId"))
+	}
+}
+
 // PatientMapper joins patients to their samples for a keyword search, so a
 // patient is listed once per sample that matches (here both samples of
 // TCGA-A1-A0SB match through the patient id); a term may also match a sample id.
