@@ -894,6 +894,24 @@ func TestContractReferenceGenomeGeneNonIntegerId(t *testing.T) {
 	}
 }
 
+// A fetch whose first id is an integer is read as Entrez ids; Java's
+// Integer.parseInt then throws for a later entry that is not one, and no
+// handler catches it: Spring's 500. A first id that is not an integer reads
+// the whole list as symbols.
+func TestContractReferenceGenomeGenesFetchMixedIds(t *testing.T) {
+	requireAPI(t)
+	for _, body := range []string{`["7157","NOPE"]`, `["7157",""]`, `["7157","99999999999"]`} {
+		resp, b := rawDo(t, "POST", "/api/reference-genome-genes/hg19/fetch", body)
+		if resp.StatusCode != 500 || !strings.Contains(string(b), `"error":"Internal Server Error"`) {
+			t.Errorf("%s: %d %s, want Spring's 500", body, resp.StatusCode, b)
+		}
+	}
+	resp, b := rawDo(t, "POST", "/api/reference-genome-genes/hg19/fetch", `["NOPE","7157"]`)
+	if resp.StatusCode != 200 || strings.TrimSpace(string(b)) != "[]" {
+		t.Errorf("symbols: %d %s, want 200 []", resp.StatusCode, b)
+	}
+}
+
 // Mutation and structural variant profiles have no molecular data:
 // MolecularDataServiceImpl answers them as not found.
 func TestContractMolecularDataOfMutationProfile(t *testing.T) {

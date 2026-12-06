@@ -181,7 +181,8 @@ func (s Server) referenceGenomeGeneGet(w http.ResponseWriter, r *http.Request) {
 // referenceGenomeGenesFetch handles POST /api/reference-genome-genes/{genomeName}/fetch.
 // As in ReferenceGenomeGeneController, the body is read as Entrez ids when its
 // first entry is an integer, else as Hugo symbols matched with their exact
-// case; the list holds 1 to 100000 ids (@Size).
+// case; the list holds 1 to 100000 ids (@Size). A later entry that is not an
+// integer makes Java's Integer.parseInt throw, which no handler catches: 500.
 func (s Server) referenceGenomeGenesFetch(w http.ResponseWriter, r *http.Request) {
 	var geneIDs []string
 	core.ReadBody(r, &geneIDs)
@@ -196,7 +197,7 @@ func (s Server) referenceGenomeGenesFetch(w http.ResponseWriter, r *http.Request
 		for _, id := range geneIDs {
 			n, err := strconv.ParseInt(id, 10, 32)
 			if err != nil {
-				http.Error(w, "gene ids must all be integers", http.StatusBadRequest)
+				core.SpringError(w, r, http.StatusInternalServerError)
 				return
 			}
 			ids = append(ids, n)

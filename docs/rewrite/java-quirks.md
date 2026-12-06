@@ -22,17 +22,17 @@ them, go answers as Java does.
 Every fix and every added parameter is listed here, most with a test that
 keeps it working.
 
-**Summary.** The page has 140 entries:
+**Summary.** The page has 141 entries:
 
 | What go does | Entries | Meaning |
 |---|---|---|
-| Copied | 77 | go does the same thing as Java, on purpose. |
+| Copied | 78 | go does the same thing as Java, on purpose. |
 | Fixed in go | 51 | Java gives an error or wrong data, or ignores a paging or sorting parameter, and go gives the right answer. |
 | Added in go | 1 | go accepts a parameter that Java's endpoint does not have, so Java ignores it. Without the parameter, go answers as Java does. |
 | Can't match | 10 | Java gives a random or changing answer, so go cannot give the same one. |
 | Does not apply | 1 | The quirk has no counterpart in go. |
 
-A test checks 75 of the 77 copied entries. The two without a test are the
+A test checks 76 of the 78 copied entries. The two without a test are the
 mutation's genome build, which comes from production's data, and the
 marker a failed study export writes, which would need an export that fails.
 
@@ -226,6 +226,7 @@ asks every crawler to stay away and the sitemaps answer 404, whatever
 | Keyword searches ignore `sortBy` and `direction`. This happens for genes, patients and `/api/legacy/studies`. | GeneMapper, PatientMapper, StudyMapper | Fixed in go. go sorts the matches by `sortBy`. Without it, they keep the keyword order. | TestGeneKeywordSortBy, TestPatientKeywordSortBy, TestLegacyStudiesPaging |
 | `projection=ID` ignores `sortBy` and `direction` on about 30 list endpoints. These are every legacy list endpoint and the three sample endpoints. | the legacy mappers, ClickhouseSampleMapper | Fixed in go. The ids come in the order the full records would. | TestSortedIDProjection, TestSortIgnored |
 | `sortBy=cytoband` or `sortBy=length` fails with a 500. Java allows these values, but the gene table has no such columns. | GeneMapper; www and fixtures | Fixed in go. go sorts by the gene's cytoband, or by its length (end minus start), on the portal's reference genome. That is the `ucsc.build` property, which is hg19 unless set. Genes without a location there come last. | TestGeneSortByLocation |
+| A reference-genome gene fetch whose first id is an integer reads every id as an Entrez id. A later entry that is not an integer (or is too big) makes `Integer.parseInt` throw, no handler catches it, and Java answers Spring's 500. | ReferenceGenomeGeneController.fetchReferenceGenomeGenes | Copied. go answers Spring's 500 body. A first id that is not an integer reads the list as symbols. | TestContractReferenceGenomeGenesFetchMixedIds |
 
 ## Samples, patients and clinical data
 
