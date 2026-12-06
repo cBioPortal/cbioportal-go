@@ -590,6 +590,39 @@ func TestContractClinicalCountsOnlyUnknownAttributes(t *testing.T) {
 	}
 }
 
+// TestContractStudyViewUnknownProperties pins that the study view endpoints
+// answer 400 for a property that a strict Java request class does not have,
+// and ignore one on the classes marked ignoreUnknown (the study view filter,
+// a bin attribute).
+func TestContractStudyViewUnknownProperties(t *testing.T) {
+	requireAPI(t)
+	const bad = `{"message":"There is an error in the JSON format of the request payload"}`
+	study := `"studyIds":["study_es_0"]`
+	for _, c := range []struct {
+		path, body string
+		status     int
+	}{
+		{"/api/filtered-samples/fetch", `{` + study + `,"clinicalDataFilters":[{"attributeId":"SEX","values":[{"value":"Male"}],"bogus":1}]}`, 400},
+		{"/api/filtered-samples/fetch", `{` + study + `,"clinicalDataFilters":[{"attributeId":"SEX","values":[{"value":"Male","bogus":1}]}]}`, 400},
+		{"/api/filtered-samples/fetch", `{"sampleIdentifiers":[{"studyId":"study_es_0","sampleId":"TCGA-A2-A04P-01","bogus":1}]}`, 400},
+		{"/api/filtered-samples/fetch", `{` + study + `,"bogus":1}`, 200},
+		{"/api/filtered-samples/fetch", `{` + study + `,"alterationFilter":{"bogus":1}}`, 200},
+		{"/api/clinical-data-counts/fetch", `{"attributes":[{"attributeId":"SEX","bogus":1}],"studyViewFilter":{` + study + `}}`, 400},
+		{"/api/clinical-data-counts/fetch", `{"attributes":[{"attributeId":"SEX"}],"studyViewFilter":{` + study + `},"bogus":1}`, 400},
+		{"/api/clinical-data-bin-counts/fetch?dataBinMethod=STATIC", `{"attributes":[{"attributeId":"AGE","bogus":1}],"studyViewFilter":{` + study + `}}`, 200},
+		{"/api/clinical-data-bin-counts/fetch?dataBinMethod=STATIC", `{"attributes":[{"attributeId":"AGE"}],"studyViewFilter":{` + study + `},"bogus":1}`, 400},
+		{"/api/genomic-data-bin-counts/fetch?dataBinMethod=STATIC", `{"genomicDataBinFilters":[{"hugoGeneSymbol":"TP53","profileType":"mutations","bogus":1}],"studyViewFilter":{` + study + `}}`, 400},
+		{"/api/genomic-data-counts/fetch", `{"genomicDataFilters":[{"hugoGeneSymbol":"TP53","profileType":"gistic","bogus":1}],"studyViewFilter":{` + study + `}}`, 400},
+	} {
+		resp, b := rawDo(t, "POST", c.path, c.body)
+		if resp.StatusCode != c.status {
+			t.Errorf("%s %s: %d %s, want %d", c.path, c.body, resp.StatusCode, b, c.status)
+		} else if c.status == 400 && strings.TrimSpace(string(b)) != bad {
+			t.Errorf("%s %s: %s, want %s", c.path, c.body, b, bad)
+		}
+	}
+}
+
 // Mutation and structural variant profiles have no molecular data:
 // MolecularDataServiceImpl answers them as not found.
 func TestContractMolecularDataOfMutationProfile(t *testing.T) {

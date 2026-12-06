@@ -82,8 +82,9 @@ type badBody struct{}
 // ReadBody decodes the JSON request body into v (when non-nil) and drains it:
 // an unread large body makes Go close the keep-alive connection, which the
 // browser reports as a failed request. Syntax errors and a top-level or
-// object/array shape mismatch abort the request with Java's malformed-payload
-// answer; scalar type mismatches are tolerated as Jackson coerces them. An
+// object/array shape mismatch, and a property that Java's strict request
+// classes do not have (javaRequestClasses), abort the request with Java's
+// malformed-payload answer; scalar type mismatches are tolerated as Jackson coerces them. An
 // empty body leaves v untouched, except on the paths whose filter the
 // InvolvedCancerStudyExtractorInterceptor parses first.
 func ReadBody(r *http.Request, v any) {
@@ -102,6 +103,9 @@ func ReadBody(r *http.Request, v any) {
 		return
 	}
 	if !topLevelFits(raw, v) {
+		panic(badBody{})
+	}
+	if class := javaRequestClasses[r.URL.Path]; class != "" && hasUnknownJavaProperty(raw, class) {
 		panic(badBody{})
 	}
 	err = DecodeJSON(raw, v)
