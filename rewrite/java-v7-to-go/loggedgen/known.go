@@ -72,6 +72,7 @@ var (
 	isClinicalCounts                 = pathIs(`^/api/(legacy/)?clinical-data-counts/fetch$`)
 	isClinicalBins                   = pathIs(`^/api/(legacy/)?clinical-data-bin-counts/fetch$`)
 	isColumnStoreClinicalEnrichments = pathIs(`^/api/not-ready-yet/clinical-data-enrichments/fetch$`)
+	isGenericAssayMeta               = pathIs(`^/api/(generic-assay-meta|legacy/generic_assay_meta)(/|$)`)
 	isMetaIgnored                    = pathIs(`^/api/(sample-lists|gene-panels|resource-definitions|mutation-data-counts|structural-variant)/fetch$`)
 )
 
@@ -664,7 +665,7 @@ var expectations = []expectation{
 	},
 	{
 		match: func(m, p string, q url.Values, b string) bool {
-			return m == "POST" && isMetaIgnored(p) && strings.EqualFold(q.Get("projection"), "META")
+			return (m == "POST" && isMetaIgnored(p) || isGenericAssayMeta(p)) && strings.EqualFold(q.Get("projection"), "META")
 		},
 		options: `known="Java's controller has no projection parameter and answers the records; go answers META with the total count (Fixed in go; docs/rewrite/java-quirks.md)"`,
 	},

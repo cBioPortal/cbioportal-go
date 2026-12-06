@@ -48,6 +48,8 @@ func TestExpect(t *testing.T) {
 		{"POST", "/api/structural-variant/fetch?projection=META", `{"molecularProfileIds":["p"]}`, `known="Java's controller has no projection`},
 		{"POST", "/api/gene-panels/fetch?projection=META", `["WES"]`, `known="Java's controller has no projection`},
 		{"POST", "/api/gene-panels/fetch", `["WES"]`, ""},
+		{"GET", "/api/generic-assay-meta/p_profile?projection=META", "", `known="Java's controller has no projection`},
+		{"GET", "/api/generic-assay-meta/p_profile", "", ""},
 		{"POST", "/api/generic-assay-enrichments/fetch?enrichmentType=SAMPLE", `[{"name":"g0","molecularProfileCaseIdentifiers":[]}]`, "reltol=pValue:1e-6"},
 		{"POST", "/api/expression-enrichments/fetch", `[]`, "reltol=pValue:1e-6"},
 		{"POST", "/api/alteration-enrichments/fetch", `{"molecularProfileCasesGroupFilter":[{"name":"a"},{"name":"b"},{"name":"c"}]}`, "reltol=pValue:1e-6"},

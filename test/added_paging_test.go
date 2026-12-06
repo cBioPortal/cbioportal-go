@@ -308,6 +308,36 @@ func TestAddedPagingRows(t *testing.T) {
 	}
 }
 
+// TestContractGenericAssayMetaProjectionMeta pins projection=META on the
+// generic assay meta endpoints: Java ignores it and returns the entities, go
+// returns an empty body with the total count.
+func TestContractGenericAssayMetaProjectionMeta(t *testing.T) {
+	requireAPI(t)
+	profile := "study_es_0_treatment_ic50"
+	body := `{"molecularProfileIds":["` + profile + `"]}`
+	all := rawList(t, "POST", "/api/generic-assay-meta/fetch", body)
+	if len(all) == 0 {
+		t.Fatal("no generic assay entities")
+	}
+	var stableID struct {
+		StableID string `json:"stableId"`
+	}
+	if err := json.Unmarshal(all[0], &stableID); err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range []struct{ method, path, body string }{
+		{"GET", "/api/generic-assay-meta/" + profile + "?projection=META", ""},
+		{"GET", "/api/generic-assay-meta/generic-assay/" + stableID.StableID + "?projection=META", ""},
+		{"POST", "/api/generic-assay-meta/fetch?projection=META", body},
+	} {
+		resp, b := rawDo(t, c.method, c.path, c.body)
+		if resp.StatusCode != 200 || len(b) != 0 || resp.Header.Get("total-count") == "" {
+			t.Errorf("%s %s: %d, %d body bytes, total-count %q; want 200, no body and a total-count",
+				c.method, c.path, resp.StatusCode, len(b), resp.Header.Get("total-count"))
+		}
+	}
+}
+
 // TestContractMetaWhereJavaIgnoresIt pins projection=META on fetch
 // endpoints whose Java controllers have no projection parameter and return
 // the records: go returns an empty body with the total count.
