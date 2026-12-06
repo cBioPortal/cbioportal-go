@@ -629,8 +629,11 @@ var expectations = []expectation{
 		options: `known="without sortBy go lists GISTIC regions by amp, chromosome and position, not Java's import order (gistic_roi_id); unsorted order is not copied, so a page holds other regions"`,
 	},
 	{
-		match:   func(m, p string, q url.Values, b string) bool { return usesAddedPaging(m, p, q) },
-		options: `known="go pages and sorts this endpoint (docs/rewrite/api-coverage.md#paging-that-go-adds); Java's controller has no such parameters and answers the whole list, or fails on it"`,
+		match: func(m, p string, q url.Values, b string) bool { return usesAddedPaging(m, p, q) },
+		options: `unordered known-if-a-subset="go pages and sorts this endpoint (docs/rewrite/api-coverage.md#paging-that-go-adds); Java's controller has no such parameters and answers the whole list, so go's page is part of Java's list" ` +
+			`known-if-b-fails="go pages and sorts this endpoint (docs/rewrite/api-coverage.md#paging-that-go-adds); Java's controller has no such parameters and fails on the request"`,
+		comment: "arrays are compared unordered: Java's list has no sort and go's page is in the order sortBy asks for, so only the elements are compared; " +
+			"a plain known= is not used because the page must be part of Java's list",
 	},
 	{
 		match: func(m, p string, q url.Values, b string) bool {

@@ -111,17 +111,19 @@ func TestExpect(t *testing.T) {
 		{"POST", "/api/treatments/sample", `{"studyIds": ["s"], "tiersBooleanMap": {}}`, "known-if-empty="},
 		{"POST", "/api/treatments/patient-counts/fetch?tier=Agent", `{"studyIds":["s"]}`, ""},
 		// Paging go adds.
-		{"GET", "/api/molecular-profiles/p_gistic/discrete-copy-number?sampleListId=l&pageSize=10&pageNumber=1", "", "known="},
+		{"GET", "/api/molecular-profiles/p_gistic/discrete-copy-number?sampleListId=l&pageSize=10&pageNumber=1", "", "known-if-a-subset="},
 		{"GET", "/api/molecular-profiles/p_gistic/discrete-copy-number?sampleListId=l", "", ""},
 		// The gene parameter go adds.
 		{"GET", "/api/molecular-profiles/p_gistic/discrete-copy-number?entrezGeneId=8626&sampleListId=l", "", "known-if-a-subset="},
 		{"GET", "/api/molecular-profiles/p_gistic/discrete-copy-number/?sampleListId=l&entrezGeneId=7157&projection=DETAILED", "", "known-if-a-subset="},
 		{"GET", "/api/molecular-profiles/p_gistic/discrete-copy-number?sampleListId=l&entrezGeneId=", "", ""},
 		{"POST", "/api/molecular-profiles/p_gistic/discrete-copy-number/fetch?entrezGeneId=7157", `{"sampleListId":"l"}`, ""},
-		{"GET", "/api/sample-lists/l/sample-ids?pageSize=5", "", "known="},
+		{"GET", "/api/sample-lists/l/sample-ids?pageSize=5", "", "known-if-a-subset="},
 		{"GET", "/api/sample-lists/l/sample-ids", "", ""},
-		{"POST", "/api/molecular-data/fetch?pageSize=2&pageNumber=0", `{"molecularProfileIds":["p"]}`, "known="},
-		{"POST", "/api/genes/fetch?sortBy=hugoGeneSymbol", `["TP53"]`, "known="},
+		{"GET", "/api/generic-assay-meta/p_profile?pageSize=100&pageNumber=5", "", "unordered known-if-a-subset="},
+		{"GET", "/api/generic-assay-data/p/generic-assay/g?sortBy=value", "", "known-if-b-fails="},
+		{"POST", "/api/molecular-data/fetch?pageSize=2&pageNumber=0", `{"molecularProfileIds":["p"]}`, "known-if-a-subset="},
+		{"POST", "/api/genes/fetch?sortBy=hugoGeneSymbol", `["TP53"]`, "known-if-a-subset="},
 		{"POST", "/api/genes/fetch?geneIdType=HUGO_GENE_SYMBOL", `["TP53"]`, ""},
 		// Java 500s that go answers.
 		{"POST", "/api/clinical-data/fetch", `{}`, "known="},
