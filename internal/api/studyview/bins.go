@@ -56,6 +56,7 @@ func (o binFilterOpts) options(method string, nonClinical bool, rawBinMethod bin
 
 // rawBinMethods reports, per filter index, whether binMethod was present and
 // its value (null included), which encoding/json cannot distinguish directly.
+// A value is read as Jackson reads the enum: trimmed, or as an ordinal.
 func rawBinMethods(filters []json.RawMessage) []binMethodField {
 	out := make([]binMethodField, len(filters))
 	for i, raw := range filters {
@@ -68,6 +69,12 @@ func rawBinMethods(filters []json.RawMessage) []binMethodField {
 			continue
 		}
 		out[i].set = true
+		if name, valid := core.JavaBinMethod(v); valid {
+			if name != "" {
+				out[i].value = &name
+			}
+			continue
+		}
 		var s *string
 		json.Unmarshal(v, &s)
 		out[i].value = s

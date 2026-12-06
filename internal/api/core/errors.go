@@ -105,7 +105,7 @@ func ReadBody(r *http.Request, v any) {
 	if !topLevelFits(raw, v) {
 		panic(badBody{})
 	}
-	if class := javaRequestClasses[r.URL.Path]; class != "" && hasUnknownJavaProperty(raw, class) {
+	if class := javaRequestClasses[r.URL.Path]; class != "" && javaRejectsBody(raw, class) {
 		panic(badBody{})
 	}
 	err = DecodeJSON(raw, v)

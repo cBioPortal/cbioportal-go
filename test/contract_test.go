@@ -623,6 +623,49 @@ func TestContractStudyViewUnknownProperties(t *testing.T) {
 	}
 }
 
+// TestContractBinMethodEnums pins that dataBinMethod must be STATIC or
+// DYNAMIC, and a bin filter's binMethod one of Java's BinMethod constants,
+// both case-sensitive.
+func TestContractBinMethodEnums(t *testing.T) {
+	requireAPI(t)
+	const badBody = `{"message":"There is an error in the JSON format of the request payload"}`
+	mismatch := func(v string) string {
+		return `{"message":"Request parameter type mismatch: java.lang.IllegalArgumentException: No enum constant org.cbioportal.legacy.web.parameter.DataBinMethod.` + v + `"}`
+	}
+	study := `"studyViewFilter":{"studyIds":["study_es_0"]}`
+	clinical := func(binMethod string) string {
+		return `{"attributes":[{"attributeId":"AGE"` + binMethod + `}],` + study + `}`
+	}
+	genomic := `{"genomicDataBinFilters":[{"hugoGeneSymbol":"TP53","profileType":"mutations"}],` + study + `}`
+	assay := `{"genericAssayDataBinFilters":[{"stableId":"x","profileType":"x"}],` + study + `}`
+	for _, c := range []struct {
+		path, body string
+		status     int
+		want       string
+	}{
+		{"/api/clinical-data-bin-counts/fetch?dataBinMethod=static", clinical(""), 400, mismatch("static")},
+		{"/api/clinical-data-bin-counts/fetch?dataBinMethod=dynamic", clinical(""), 400, mismatch("dynamic")},
+		{"/api/genomic-data-bin-counts/fetch?dataBinMethod=BOGUS", genomic, 400, mismatch("BOGUS")},
+		{"/api/generic-assay-data-bin-counts/fetch?dataBinMethod=BOGUS", assay, 400, mismatch("BOGUS")},
+		{"/api/clinical-data-bin-counts/fetch?dataBinMethod=BOGUS", "not json", 400, mismatch("BOGUS")},
+		{"/api/clinical-data-bin-counts/fetch?dataBinMethod=STATIC", clinical(`,"binMethod":"median"`), 400, badBody},
+		{"/api/clinical-data-bin-counts/fetch?dataBinMethod=STATIC", clinical(`,"binMethod":""`), 400, badBody},
+		{"/api/clinical-data-bin-counts/fetch?dataBinMethod=STATIC", clinical(`,"binMethod":true`), 400, badBody},
+		{"/api/genomic-data-bin-counts/fetch?dataBinMethod=STATIC", strings.Replace(genomic, `"profileType"`, `"binMethod":"bogus","profileType"`, 1), 400, badBody},
+		{"/api/generic-assay-data-bin-counts/fetch?dataBinMethod=STATIC", strings.Replace(assay, `"profileType"`, `"binMethod":"bogus","profileType"`, 1), 400, badBody},
+		{"/api/clinical-data-bin-counts/fetch?dataBinMethod=STATIC", clinical(`,"binMethod":"MEDIAN"`), 200, ""},
+		{"/api/clinical-data-bin-counts/fetch?dataBinMethod=STATIC", clinical(`,"binMethod":null`), 200, ""},
+		{"/api/clinical-data-bin-counts/fetch?dataBinMethod=", clinical(""), 200, ""},
+	} {
+		resp, b := rawDo(t, "POST", c.path, c.body)
+		if resp.StatusCode != c.status {
+			t.Errorf("%s %s: %d %s, want %d", c.path, c.body, resp.StatusCode, b, c.status)
+		} else if c.want != "" && strings.TrimSpace(string(b)) != c.want {
+			t.Errorf("%s %s: %s, want %s", c.path, c.body, b, c.want)
+		}
+	}
+}
+
 // Mutation and structural variant profiles have no molecular data:
 // MolecularDataServiceImpl answers them as not found.
 func TestContractMolecularDataOfMutationProfile(t *testing.T) {

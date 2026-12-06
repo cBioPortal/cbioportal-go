@@ -183,6 +183,8 @@ var (
 	pageNumberParam = Param{Name: "pageNumber", min: 0, hasMin: true}
 	directionParam  = enumParam("direction", "org.cbioportal.legacy.web.parameter.Direction", "ASC", "DESC")
 	// tierParam is the treatment endpoints' tier.
+	dataBinMethodParam = enumParam("dataBinMethod", "org.cbioportal.legacy.web.parameter.DataBinMethod", "STATIC", "DYNAMIC")
+
 	tierParam = enumParam("tier", "org.cbioportal.legacy.model.ClinicalEventKeyCode", "Agent", "AgentClass", "AgentTarget")
 )
 
@@ -606,6 +608,12 @@ var contractRoutes = []contractRoute{
 	// lists every sample; sortBy is free text.
 	{method: "POST", pattern: "/api/clinical-data-table/fetch", params: clinicalTableParams,
 		filter: studyViewFilterSchema, intercepted: "interceptedStudyViewFilter"},
+
+	// Study view bin counts: dataBinMethod is an enum parameter, read before
+	// the body.
+	{method: "POST", pattern: "/api/clinical-data-bin-counts/fetch", params: []Param{dataBinMethodParam}},
+	{method: "POST", pattern: "/api/genomic-data-bin-counts/fetch", params: []Param{dataBinMethodParam}},
+	{method: "POST", pattern: "/api/generic-assay-data-bin-counts/fetch", params: []Param{dataBinMethodParam}},
 
 	// Study view counts with a projection.
 	{method: "POST", pattern: "/api/mutation-data-counts/fetch", params: []Param{projectionParamOf(legacyProjection)}},

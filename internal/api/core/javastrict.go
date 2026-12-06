@@ -3,6 +3,7 @@ package core
 import (
 	"bytes"
 	"encoding/json"
+	"strconv"
 	"strings"
 )
 
@@ -18,8 +19,8 @@ type javaClass struct {
 	// tolerant classes ignore properties they do not have.
 	tolerant bool
 	// props maps each property to the class of its value: "" for a plain
-	// value, "Name" for an object, "[]Name" for a list of them and "[][]Name"
-	// for a list of lists.
+	// value, "Name" for an object, "[]Name" for a list of them, "[][]Name"
+	// for a list of lists and "=Name" for a value of the enum Name.
 	props map[string]string
 }
 
@@ -75,14 +76,14 @@ var javaClasses = map[string]javaClass{
 	"PatientTreatmentFilter":        {props: map[string]string{"treatment": ""}},
 	"BinsGeneratorConfig":           {props: map[string]string{"binSize": "", "anchorValue": ""}},
 	"ClinicalDataBinFilter": {tolerant: true, props: map[string]string{
-		"binsGeneratorConfig": "BinsGeneratorConfig",
+		"binMethod": "=BinMethod", "binsGeneratorConfig": "BinsGeneratorConfig",
 	}},
 	"GenomicDataBinFilter": {props: map[string]string{
-		"disableLogScale": "", "customBins": "", "start": "", "end": "", "binMethod": "",
+		"disableLogScale": "", "customBins": "", "start": "", "end": "", "binMethod": "=BinMethod",
 		"binsGeneratorConfig": "BinsGeneratorConfig", "hugoGeneSymbol": "", "profileType": "",
 	}},
 	"GenericAssayDataBinFilter": {props: map[string]string{
-		"disableLogScale": "", "customBins": "", "start": "", "end": "", "binMethod": "",
+		"disableLogScale": "", "customBins": "", "start": "", "end": "", "binMethod": "=BinMethod",
 		"binsGeneratorConfig": "BinsGeneratorConfig", "stableId": "", "profileType": "",
 	}},
 	"ClinicalDataCountFilter": {props: map[string]string{
@@ -103,6 +104,47 @@ var javaClasses = map[string]javaClass{
 	"GenericAssayDataBinCountFilter": {props: map[string]string{
 		"genericAssayDataBinFilters": "[]GenericAssayDataBinFilter", "studyViewFilter": "StudyViewFilter",
 	}},
+}
+
+// javaEnums are the constants of the enums that request bodies name, in
+// declaration order: Jackson reads a name exactly (after trimming) or an
+// ordinal number.
+var javaEnums = map[string][]string{
+	"BinMethod": {"MEDIAN", "QUARTILE", "CUSTOM", "GENERATE"},
+}
+
+// JavaEnumConstant reads a JSON value as Jackson reads an enum of constants:
+// null is absent (ok, empty), a string must name a constant exactly once
+// trimmed, and a whole number is an ordinal. Anything else is not ok.
+func JavaEnumConstant(v any, constants []string) (name string, ok bool) {
+	switch x := v.(type) {
+	case nil:
+		return "", true
+	case string:
+		x = strings.TrimSpace(x)
+		for _, c := range constants {
+			if c == x {
+				return c, true
+			}
+		}
+	case json.Number:
+		if n, err := strconv.Atoi(x.String()); err == nil && n >= 0 && n < len(constants) {
+			return constants[n], true
+		}
+	}
+	return "", false
+}
+
+// JavaBinMethod is the BinMethod constant a bin filter's binMethod value
+// names; ok is false when Java rejects the value, and name is empty for null.
+func JavaBinMethod(raw []byte) (name string, ok bool) {
+	var v any
+	dec := json.NewDecoder(bytes.NewReader(raw))
+	dec.UseNumber()
+	if dec.Decode(&v) != nil {
+		return "", false
+	}
+	return JavaEnumConstant(v, javaEnums["BinMethod"])
 }
 
 // javaRequestClasses are the request classes of the column-store study view
@@ -127,10 +169,10 @@ var javaRequestClasses = func() map[string]string {
 	return m
 }()
 
-// hasUnknownJavaProperty reports whether the body has a property that a
-// strict Java request class on the way does not have. Values of an unexpected
-// shape are left to the decoder.
-func hasUnknownJavaProperty(raw []byte, class string) bool {
+// javaRejectsBody reports whether the body has a property that a strict Java
+// request class on the way does not have, or an enum value that is no
+// constant. Values of an unexpected shape are left to the decoder.
+func javaRejectsBody(raw []byte, class string) bool {
 	var v any
 	dec := json.NewDecoder(bytes.NewReader(raw))
 	dec.UseNumber()
@@ -143,6 +185,10 @@ func hasUnknownJavaProperty(raw []byte, class string) bool {
 func unknownIn(v any, spec string) bool {
 	if spec == "" {
 		return false
+	}
+	if enum, ok := strings.CutPrefix(spec, "="); ok {
+		_, valid := JavaEnumConstant(v, javaEnums[enum])
+		return !valid
 	}
 	if rest, ok := strings.CutPrefix(spec, "[]"); ok {
 		list, isList := v.([]any)

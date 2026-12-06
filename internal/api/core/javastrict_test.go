@@ -33,7 +33,7 @@ func TestHasUnknownJavaProperty(t *testing.T) {
 		{"wrong shape is left to the decoder", "StudyViewFilter", `{"clinicalDataFilters":{"x":1},"sampleIdentifiers":"s"}`, false},
 		{"not json", "StudyViewFilter", `{`, false},
 	} {
-		if got := hasUnknownJavaProperty([]byte(c.body), c.class); got != c.want {
+		if got := javaRejectsBody([]byte(c.body), c.class); got != c.want {
 			t.Errorf("%s: %v, want %v", c.name, got, c.want)
 		}
 	}
