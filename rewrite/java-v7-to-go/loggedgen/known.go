@@ -806,10 +806,10 @@ const slashedIntercepted = `known-if-b-fails="with a trailing slash Java's Invol
 // matching) answers 404, while go answers it as without the slash.
 const slashedPath = `known-if-b-fails="Java from v7.2.4 (Spring Framework 7) matches no path with a trailing slash and answers 404; go answers as without the slash (Fixed in go; docs/rewrite/java-quirks.md)"`
 
-// unknownIntercepted is the expectation of every POST to a legacy endpoint
-// whose filter Java's InvolvedCancerStudyExtractorInterceptor parses: it
-// fails on a property the filter does not declare and Java answers an
-// empty 200, while go answers as without the property.
+// unknownIntercepted is the expectation of a POST to a legacy endpoint whose
+// filter Java's InvolvedCancerStudyExtractorInterceptor parses, when the body
+// has a property the filter does not declare: the interceptor fails and Java
+// answers an empty 200, while go answers as without the property.
 const unknownIntercepted = `known-if-b-empty="Java's InvolvedCancerStudyExtractorInterceptor fails on a filter property it does not declare and answers an empty 200; go answers as without the property (Fixed in go; docs/rewrite/java-quirks.md)"`
 
 // expect returns the extra header options and comment for a request. Java
@@ -832,6 +832,14 @@ func expectUnslashed(method, path, rawQuery, body string, slashed bool) (options
 	intercepted := method == "POST" && core.InterceptedBodyPath(path)
 	if intercepted && slashed {
 		return slashedIntercepted, ""
+	}
+	if intercepted {
+		// Without a property the filter lacks, Java's interceptor reads the
+		// body, so an empty 200 is not explained by it. A path whose filter
+		// class is not in the contract table keeps the expectation.
+		if found, known := core.InterceptedUnknownProperty(path, []byte(body)); known && !found {
+			intercepted = false
+		}
 	}
 	q, _ := url.ParseQuery(rawQuery)
 	for _, e := range expectations {

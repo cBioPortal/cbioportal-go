@@ -130,9 +130,11 @@ func TestExpect(t *testing.T) {
 		// Java 500s that go answers.
 		{"POST", "/api/clinical-data/fetch", `{}`, "known="},
 		{"POST", "/api/clinical-data/fetch?clinicalDataType=PATIENT", `{"attributeIds":["MSI_SCORE"]}`, "known="},
-		{"POST", "/api/clinical-data/fetch", `{"identifiers":[{"studyId":"s","entityId":"a"}]}`, "known-if-b-empty="},
+		{"POST", "/api/clinical-data/fetch", `{"identifiers":[{"studyId":"s","entityId":"a"}],"bogus":1}`, "known-if-b-empty="},
+		{"POST", "/api/clinical-data/fetch", `{"identifiers":[{"studyId":"s","entityId":"a"}]}`, ""},
 		{"POST", "/api/clinical-events-meta/fetch", `{"patientIdentifiers":[{"studyId":"s","patientId":"P01"},{"studyId":"s","patientId":"P02"}]}`, "known="},
-		{"POST", "/api/clinical-events-meta/fetch", `{"patientIdentifiers":[{"studyId":"s","patientId":"P01"}]}`, "known-if-b-empty="},
+		{"POST", "/api/clinical-events-meta/fetch", `{"patientIdentifiers":[{"studyId":"s","patientId":"P01"}],"bogus":1}`, "known-if-b-empty="},
+		{"POST", "/api/clinical-events-meta/fetch", `{"patientIdentifiers":[{"studyId":"s","patientId":"P01"}]}`, ""},
 		{"POST", "/api/survival-data/fetch", `{"attributeIdPrefix":"OS","patientIdentifiers":[{"studyId":"s","patientId":"P01"},{"studyId":"t","patientId":"P02"}]}`, "known="},
 		{"POST", "/api/structural-variant/fetch", `{"structuralVariantQueries":[{"gene1":{"hugoSymbol":"ALK"},"gene2":{"specialValue":"ANY_GENE"}}]}`, "known-if-b-fails="},
 		{"POST", "/api/structural-variant/fetch", `{"structuralVariantQueries":[{"gene1":{"entrezId":238}}]}`, "known-if-b-fails="},
@@ -145,8 +147,18 @@ func TestExpect(t *testing.T) {
 		{"POST", "/api/generic_assay_data/fetch/", `{"molecularProfileIds":["p"]}`, "known-if-b-fails="},
 		{"POST", "/api/legacy/mutations/fetch/", `{"molecularProfileIds":["p"]}`, "known-if-b-fails="},
 		{"POST", "/api/treatments/patient/?tier=Agent", `{"studyIds":["s"]}`, "known-if-b-fails="},
-		{"POST", "/api/mutations/fetch", `{"molecularProfileIds":["p"]}`, "known-if-b-empty="},
-		{"POST", "/api/survival-data/fetch", `{"attributeIdPrefix":"OS"}`, "known-if-b-empty="},
+		{"POST", "/api/mutations/fetch", `{"molecularProfileIds":["p"],"sampleListId":"l"}`, "known-if-b-empty="},
+		{"POST", "/api/mutations/fetch", `{"molecularProfileIds":["p"],"projection":"DETAILED"}`, "known-if-b-empty="},
+		{"POST", "/api/legacy/mutations/fetch", `{"molecularProfileIds":["p"],"projection":"DETAILED"}`, "known-if-b-empty="},
+		{"POST", "/api/mutations/fetch", `{"molecularProfileIds":["p"]}`, ""},
+		{"POST", "/api/survival-data/fetch", `{"attributeIdPrefix":"OS","bogus":1}`, "known-if-b-empty="},
+		{"POST", "/api/survival-data/fetch", `{"attributeIdPrefix":"OS"}`, ""},
+		// Bodies of the 2026-11-30 night that Java's interceptor refused.
+		{"POST", "/api/molecular-data/fetch", `{"molecularProfileId": "m", "entrezGeneIds": [5214], "sampleListId": "l"}`, "known-if-b-empty="},
+		{"POST", "/api/molecular-data/fetch", `{"molecularProfileIds":["m"],"sampleIds":["a"],"entrezGeneIds":[9817]}`, "known-if-b-empty="},
+		{"POST", "/api/molecular-data/fetch", `{"molecularProfileIds": ["m"], "entrezGeneIds": [5214], "sampleListId": "l"}`, "known-if-b-empty="},
+		{"POST", "/api/mutations/fetch?projection=SUMMARY", `{"entrezGeneIds": [5728], "sampleListId": "l"}`, "known-if-b-empty="},
+		{"POST", "/api/structural-variant/fetch?projection=DETAILED", `{"sampleListId":"l"}`, "known-if-b-empty="},
 		{"POST", "/api/treatments/patient?tier=Agent", `{"studyIds":["s"]}`, "known-if-empty="},
 		// Any other slashed /api/ path, which Java from v7.2.4 answers 404.
 		{"GET", "/api/clinical-data/fetch/", "", slashedPath},
@@ -216,7 +228,7 @@ func TestAnnotate(t *testing.T) {
 		"\n## get-dcn-1 unordered\nGET /api/molecular-profiles/p/discrete-copy-number?sampleListId=l&discreteCopyNumberEventType=ALL\n" +
 		"\n## post-treatments-sample-1 unordered known=\"stale\"\nPOST /api/treatments/sample\n{\"studyIds\":[\"s\"]}\n" +
 		"\n## post-clinical-1 unordered known-if-b-fails=\"stale\"\nPOST /api/clinical-data/fetch/\n{}\n" +
-		"\n## post-mutations-1 unordered known-if-b-fails=\"stale\"\nPOST /api/mutations/fetch\n{}\n"
+		"\n## post-mutations-1 unordered known-if-b-fails=\"stale\"\nPOST /api/mutations/fetch\n{\"bogus\":1}\n"
 	var out, report strings.Builder
 	if err := annotate(strings.NewReader(in), &out, &report); err != nil {
 		t.Fatal(err)
@@ -230,7 +242,7 @@ func TestAnnotate(t *testing.T) {
 		"\n## post-treatments-sample-1 unordered " + opts("POST", "/api/treatments/sample", `{"studyIds":["s"]}`) +
 		"\nPOST /api/treatments/sample\n{\"studyIds\":[\"s\"]}\n" +
 		"\n## post-clinical-1 unordered " + opts("POST", "/api/clinical-data/fetch/", "{}") + "\nPOST /api/clinical-data/fetch/\n{}\n" +
-		"\n## post-mutations-1 unordered " + opts("POST", "/api/mutations/fetch", "{}") + "\nPOST /api/mutations/fetch\n{}\n"
+		"\n## post-mutations-1 unordered " + opts("POST", "/api/mutations/fetch", `{"bogus":1}`) + "\nPOST /api/mutations/fetch\n{\"bogus\":1}\n"
 	if out.String() != want {
 		t.Errorf("annotate:\n%s\nwant:\n%s", out.String(), want)
 	}

@@ -224,6 +224,27 @@ var (
 // sampleIdentifierSchema is a SampleIdentifier.
 var sampleIdentifierSchema = &filterSchema{props: []filterProp{{name: "sampleId", kind: fString}, {name: "studyId", kind: fString}}}
 
+// InterceptedUnknownProperty reports, for a POST to path (an /api/legacy/
+// alias resolved), whether Java's InvolvedCancerStudyExtractorInterceptor
+// fails on body only because it holds a property the filter class does not
+// declare (at any depth). known is false when path has no filter class in
+// the contract table, so nothing can be said.
+func InterceptedUnknownProperty(path string, body []byte) (found, known bool) {
+	if to, ok := APIAliasPath(path); ok {
+		path = to
+	}
+	for i := range contractRoutes {
+		rt := &contractRoutes[i]
+		if rt.method != "POST" || rt.pattern != path || rt.intercepted == "" || rt.filter == nil {
+			continue
+		}
+		strict, _, _ := rt.filter.readFilter(body, false)
+		lenient, _, _ := rt.filter.readFilter(body, true)
+		return !strict && lenient, true
+	}
+	return false, false
+}
+
 // readFilter reads body as Jackson reads the filter class: ok is false when
 // it fails to (invalid JSON, a property the class does not declare unless
 // ignoreUnknown, a value of the wrong type). The first Bean Validation
