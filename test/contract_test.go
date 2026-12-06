@@ -810,6 +810,20 @@ func TestContractCustomDataBinCountsRules(t *testing.T) {
 	}
 }
 
+// Java's not-ready-yet custom data bin counts fall back to clinical binning
+// for an id that is not a custom chart, and that query fails with a 500 when
+// no attribute exists. go answers an empty list for both bin methods.
+func TestContractCustomDataBinCountsUnknownAttribute(t *testing.T) {
+	requireAPI(t)
+	body := `{"attributes":[{"attributeId":"no_such_custom_attribute"}],"studyViewFilter":{"studyIds":["study_es_0"]}}`
+	for _, method := range []string{"STATIC", "DYNAMIC"} {
+		resp, b := rawDo(t, "POST", "/api/not-ready-yet/custom-data-bin-counts/fetch?dataBinMethod="+method, body)
+		if resp.StatusCode != http.StatusOK || strings.TrimSpace(string(b)) != "[]" {
+			t.Errorf("%s: %d %s, want 200 []", method, resp.StatusCode, b)
+		}
+	}
+}
+
 // Mutation and structural variant profiles have no molecular data:
 // MolecularDataServiceImpl answers them as not found.
 func TestContractMolecularDataOfMutationProfile(t *testing.T) {
