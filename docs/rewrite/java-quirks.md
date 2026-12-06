@@ -22,12 +22,12 @@ them, go answers as Java does.
 Every fix and every added parameter is listed here, most with a test that
 keeps it working.
 
-**Summary.** The page has 141 entries:
+**Summary.** The page has 142 entries:
 
 | What go does | Entries | Meaning |
 |---|---|---|
 | Copied | 78 | go does the same thing as Java, on purpose. |
-| Fixed in go | 51 | Java gives an error or wrong data, or ignores a paging or sorting parameter, and go gives the right answer. |
+| Fixed in go | 52 | Java gives an error or wrong data, or ignores a paging or sorting parameter, and go gives the right answer. |
 | Added in go | 1 | go accepts a parameter that Java's endpoint does not have, so Java ignores it. Without the parameter, go answers as Java does. |
 | Can't match | 10 | Java gives a random or changing answer, so go cannot give the same one. |
 | Does not apply | 1 | The quirk has no counterpart in go. |
@@ -96,6 +96,7 @@ refuses, or stores less where Java stores empty rows.
 | A path with a trailing slash, such as `/api/studies/` or `/study/summary/` | Java from v7.2.4 answers 404 for every such API path, and for the portal pages `/index/`, `/index.html/` and `/study/summary/`. Before that, only a POST to an older multi-study endpoint (`clinical-data/fetch/`, `survival-data/fetch/`, …) failed: a 400 for bad JSON, an empty 400 for `generic_assay_data`, a 500 for any other body. | go answers as it does without the slash. |
 | A number with a fraction where the body wants a whole number (`"entrezGeneIds": [100.7]`) | Java drops the fraction and reads gene 100. | go refuses the request as malformed, as Java does for any other bad value. A whole number written as a decimal (`100.0`, `1e2`) is read as that number by both. |
 | A field the filter does not have in the body of an older fetch endpoint (`molecular-profiles/fetch`, `patients/fetch`, the multi-study filters, …) | Java answers 200 with an empty body. | go skips the field and answers as without it. |
+| `GET /api/genes/{symbol}` and `/aliases` for a symbol with several Entrez ids | Java answers 500, "multiple Entrez gene IDs". | go answers the first matching gene. |
 | `studies/fetch`, `/api/legacy/studies` | Java reports `allSampleCount: 1`. | go reports the number of samples in the study's `_all` sample list. |
 | `studies/fetch`, `/api/legacy/studies`, `treatmentCount` | Java counts only timeline events of type `Treatment`, so a study whose events are typed `TREATMENT` reports 0 treated patients. | go counts both spellings, as `GET /api/studies` does in Java too. |
 | Study list, `resourceCounts` | Java also counts resources of other studies that share a resource id. | go counts only this study's resources. |
@@ -227,6 +228,7 @@ asks every crawler to stay away and the sitemaps answer 404, whatever
 | `projection=ID` ignores `sortBy` and `direction` on about 30 list endpoints. These are every legacy list endpoint and the three sample endpoints. | the legacy mappers, ClickhouseSampleMapper | Fixed in go. The ids come in the order the full records would. | TestSortedIDProjection, TestSortIgnored |
 | `sortBy=cytoband` or `sortBy=length` fails with a 500. Java allows these values, but the gene table has no such columns. | GeneMapper; www and fixtures | Fixed in go. go sorts by the gene's cytoband, or by its length (end minus start), on the portal's reference genome. That is the `ucsc.build` property, which is hg19 unless set. Genes without a location there come last. | TestGeneSortByLocation |
 | A reference-genome gene fetch whose first id is an integer reads every id as an Entrez id. A later entry that is not an integer (or is too big) makes `Integer.parseInt` throw, no handler catches it, and Java answers Spring's 500. | ReferenceGenomeGeneController.fetchReferenceGenomeGenes | Copied. go answers Spring's 500 body. A first id that is not an integer reads the list as symbols. | TestContractReferenceGenomeGenesFetchMixedIds |
+| `GET /api/genes/{symbol}` and its `/aliases` fail with a 500 ("multiple Entrez gene IDs") for a symbol that has more than one Entrez id, although the request is valid. | GeneService.getGene, GlobalExceptionHandler (GeneWithMultipleEntrezIdsException) | Fixed in go. go answers the first matching gene. The test fixtures have no such symbol. | — |
 
 ## Samples, patients and clinical data
 
