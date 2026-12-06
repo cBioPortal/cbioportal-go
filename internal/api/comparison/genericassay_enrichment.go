@@ -71,13 +71,8 @@ func (in *gaEnrichmentInput) groupValues(e string, gi int) []string {
 func (s Server) gaEnrichmentParse(w http.ResponseWriter, r *http.Request, datatype string) *gaEnrichmentInput {
 	var groups []casesGroup
 	core.ReadBody(r, &groups)
-	patient := false
-	switch et := strings.TrimSpace(r.URL.Query().Get("enrichmentType")); et {
-	case "", "SAMPLE":
-	case "PATIENT":
-		patient = true
-	default:
-		core.WriteError(w, http.StatusBadRequest, core.MsgEnumMismatch("org.cbioportal.legacy.model.EnrichmentType", et))
+	patient, ok := enrichmentTypeParam(w, r)
+	if !ok {
 		return nil
 	}
 	if emptyCasesGroup(groups) {
@@ -98,9 +93,7 @@ func (s Server) gaEnrichmentParse(w http.ResponseWriter, r *http.Request, dataty
 		core.WriteError(w, http.StatusNotImplemented, "Requested API is not implemented yet")
 		return nil
 	case len(profileIDs) == 0:
-		w.Header().Set("Content-Type", "application/json")
-		w.WriteHeader(http.StatusNotFound)
-		w.Write([]byte("{}"))
+		writeNoProfile(w)
 		return nil
 	}
 	meta, ok := s.ProfileMeta(profileID)

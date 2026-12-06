@@ -36,6 +36,44 @@ func emptyCasesGroup(groups []casesGroup) bool {
 // whose groups InvolvedCancerStudyExtractorInterceptor passes on.
 var msgEmptyCasesGroup = core.MsgListSize("interceptedMolecularProfileCasesGroupFilters")
 
+// enrichmentTypeClass is the Java enum of the enrichmentType parameter.
+const enrichmentTypeClass = "org.cbioportal.legacy.model.EnrichmentType"
+
+// enrichmentTypeParam reads the enrichmentType parameter as Spring converts
+// it: the constants SAMPLE and PATIENT exactly (the value is trimmed, and a
+// blank one is SAMPLE). Any other value ends the request with Java's 400.
+func enrichmentTypeParam(w http.ResponseWriter, r *http.Request) (patient, ok bool) {
+	switch et := strings.TrimSpace(r.URL.Query().Get("enrichmentType")); et {
+	case "", "SAMPLE":
+		return false, true
+	case "PATIENT":
+		return true, true
+	default:
+		core.WriteError(w, http.StatusBadRequest, core.MsgEnumMismatch(enrichmentTypeClass, et))
+		return false, false
+	}
+}
+
+// noProfileGroups reports whether no group lists a case, so that the request
+// names no molecular profile.
+func noProfileGroups(groups []casesGroup) bool {
+	for _, g := range groups {
+		if len(g.MolecularProfileCaseIdentifiers) > 0 {
+			return false
+		}
+	}
+	return true
+}
+
+// writeNoProfile answers a request whose groups name no molecular profile:
+// Java takes the first profile of an empty set, and its NoSuchElementException
+// is a 404 with an empty object.
+func writeNoProfile(w http.ResponseWriter) {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(http.StatusNotFound)
+	w.Write([]byte("{}"))
+}
+
 type CountSummary struct {
 	AlteredCount  int    `json:"alteredCount"`
 	Name          string `json:"name"`
@@ -62,8 +100,17 @@ func (s Server) alterationEnrichmentsFetch(w http.ResponseWriter, r *http.Reques
 		Groups               []casesGroup           `json:"molecularProfileCasesGroupFilter"`
 		AlterationEventTypes *core.AlterationFilter `json:"alterationEventTypes"`
 	}
+	// The enrichmentType parameter is converted before the body is read.
+	patient, ok := enrichmentTypeParam(w, r)
+	if !ok {
+		core.ReadBody(r, nil)
+		return
+	}
 	core.ReadBody(r, &body)
-	patient := strings.EqualFold(r.URL.Query().Get("enrichmentType"), "PATIENT")
+	if body.Groups != nil && len(body.Groups) == 0 {
+		core.WriteError(w, http.StatusBadRequest, "molecularProfileCasesGroupFilter size must be between 1 and 10000000")
+		return
+	}
 	unit := "sample_unique_id"
 	if patient {
 		unit = "patient_unique_id"
