@@ -228,6 +228,23 @@ func TestContractComputedClinicalAttributes(t *testing.T) {
 	}
 }
 
+// A generic assay filter on a profile type none of the studies has adds no
+// condition (CategorizedGenericAssayDataCountFilter drops it); on a profile
+// the studies have, it narrows the samples.
+func TestContractFilterGenericAssayUnknownProfileType(t *testing.T) {
+	requireAPI(t)
+	all := filteredCount(t, es0(nil))
+	filter := func(profileType string) map[string]any {
+		return es0(map[string]any{"genericAssayDataFilters": []map[string]any{{
+			"stableId": "17-AAG", "profileType": profileType,
+			"values": []map[string]any{{"start": 0, "end": 0.1}}}}})
+	}
+	wantEq(t, filteredCount(t, filter("no_such_profile")), all)
+	if n := filteredCount(t, filter("treatment_ic50")); n >= all {
+		t.Errorf("a filter on treatment_ic50 selects %d of %d samples", n, all)
+	}
+}
+
 // A clinical, genomic or generic assay data filter without values adds no
 // condition (StudyViewFilterFactory drops it).
 func TestContractFilterEmptyValuesAddNoCondition(t *testing.T) {

@@ -209,7 +209,7 @@ func (s Server) filterWhere(a *core.SQLArgs, f studyViewFilter) string {
 		preds = append(preds, c.genomicData(g))
 	}
 	for _, g := range mergeDataFilters(f.GenericAssayDataFilters, func(g *genericAssayDataFilter) *[]dataFilterValue { return &g.Values }) {
-		if len(g.Values) == 0 {
+		if len(g.Values) == 0 || !c.hasGenericAssayProfile(g.ProfileType) {
 			continue
 		}
 		preds = append(preds, c.genericAssayData(g))
@@ -586,6 +586,26 @@ func (c filterCompiler) genomicData(g genomicDataFilter) string {
 		return core.FalseClause
 	}
 	return strings.Join(ors, " OR ")
+}
+
+// hasGenericAssayProfile reports whether one of the filter's studies has a
+// generic assay profile of the given type (its id without the study
+// prefix). A filter on any other profile type adds no condition, as in
+// Java's CategorizedGenericAssayDataCountFilter. A failed lookup fails the
+// statements built with c's args.
+func (c filterCompiler) hasGenericAssayProfile(profileType string) bool {
+	type count struct {
+		N uint64 `json:"n"`
+	}
+	rows, err := ch.QueryP[count](c.s.CH,
+		"SELECT count() AS n FROM molecular_profile WHERE molecular_alteration_type = 'GENERIC_ASSAY' "+
+			"AND study_id IN {studies:Array(String)} AND molecular_profile_id = concat(study_id, '_', {profileType:String})",
+		ch.Params{"studies": c.studies, "profileType": profileType})
+	if err != nil {
+		c.a.Fail(err)
+		return true
+	}
+	return len(rows) > 0 && rows[0].N > 0
 }
 
 // genericAssayData filters on one generic-assay entity: numeric (LIMIT-VALUE)
