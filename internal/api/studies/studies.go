@@ -612,6 +612,10 @@ func (s Server) samplesFetch(w http.ResponseWriter, r *http.Request) {
 		UniqueSampleKeys  []string          `json:"uniqueSampleKeys"`
 	}
 	core.ReadBody(r, &f)
+	if len(f.SampleIdentifiers) == 0 && len(f.SampleListIDs) == 0 && core.AnyUndecodableKey(f.UniqueSampleKeys) {
+		core.SpringError(w, r, http.StatusInternalServerError)
+		return
+	}
 	// SampleFilter is EITHER explicit (study,sample) identifiers, OR a set of
 	// sample-list ids (resolved via the sample_list view), OR base64 unique
 	// sample keys. The results view uses the sampleListIds form to expand a case
@@ -702,6 +706,10 @@ func (s Server) patientsFetch(w http.ResponseWriter, r *http.Request) {
 		UniquePatientKeys  []string          `json:"uniquePatientKeys"`
 	}
 	core.ReadBody(r, &f)
+	if len(f.PatientIdentifiers) == 0 && core.AnyUndecodableKey(f.UniquePatientKeys) {
+		core.SpringError(w, r, http.StatusInternalServerError)
+		return
+	}
 	// PatientFilter is EITHER explicit (studyId, patientId) identifiers OR a list
 	// of base64 unique patient keys. The results view (coverage / plots) uses the
 	// uniquePatientKeys form.

@@ -22,17 +22,17 @@ them, go answers as Java does.
 Every fix and every added parameter is listed here, most with a test that
 keeps it working.
 
-**Summary.** The page has 132 entries:
+**Summary.** The page has 134 entries:
 
 | What go does | Entries | Meaning |
 |---|---|---|
-| Copied | 73 | go does the same thing as Java, on purpose. |
-| Fixed in go | 47 | Java gives an error or wrong data, or ignores a paging or sorting parameter, and go gives the right answer. |
+| Copied | 74 | go does the same thing as Java, on purpose. |
+| Fixed in go | 48 | Java gives an error or wrong data, or ignores a paging or sorting parameter, and go gives the right answer. |
 | Added in go | 1 | go accepts a parameter that Java's endpoint does not have, so Java ignores it. Without the parameter, go answers as Java does. |
 | Can't match | 10 | Java gives a random or changing answer, so go cannot give the same one. |
 | Does not apply | 1 | The quirk has no counterpart in go. |
 
-A test checks 71 of the 73 copied entries. The two without a test are the
+A test checks 72 of the 74 copied entries. The two without a test are the
 mutation's genome build, which comes from production's data, and the
 marker a failed study export writes, which would need an export that fails.
 
@@ -105,6 +105,7 @@ refuses, or stores less where Java stores empty rows.
 | `/api/legacy/studies` keyword search, later pages | Java fills every page that has too few matches with the studies of the matching primary site, starting from the first one each time, so pages repeat studies. | go makes one list, the matches and then those studies, and cuts the pages from it. |
 | `projection=ID` with `sortBy` | About 30 list endpoints ignore `sortBy` and `direction` when only ids are asked for. | go sorts the ids as it sorts the full records. |
 | Clinical table, unknown `sortBy` | Java fails with a 500. | go answers with the table. |
+| `samples/fetch` with only skipped `uniqueSampleKeys` | Java lists every sample of every study. | go answers an empty list. |
 | Sample keyword search with `sortBy` | Java fails with a 500 unless `projection=ID`. | go answers with the matches. |
 | `clinical-events-meta`, `survival-data` | Java fails with a 500 for more than one patient, because a method it calls does not exist. | go answers with the data. |
 | `clinical-data/fetch` without `identifiers` | Java fails with a 500 (a null pointer error). | go answers with an empty list. |
@@ -233,6 +234,8 @@ asks every crawler to stay away and the sitemaps answer 404, whatever
 | The clinical table's search is case-sensitive. | ClinicalDataMapper.searchedAttributeData | Copied. | TestContractClinicalDataTablePages |
 | `POST /api/clinical-data/fetch` without `identifiers` fails with a 500: the controller reads the identifiers of a filter that has none. | ClinicalDataController.fetchClinicalData | Fixed in go. go answers with an empty list. | TestClinicalDataFetchWithoutIdentifiers, known.go |
 | The clinical table fails with a 500 when `sortBy` is not an attribute. | StudyViewController clinical table; fixtures | Fixed in go. go answers with the table. | — |
+| A samples or patients filter with a unique key that is not base64 (`bogus`, `!!!!`) fails with a 500 and Spring's error body. The JDK's strict decoder throws while the request interceptor reads the keys. A key that decodes but has no `:` is skipped. | UniqueKeyExtractor.extractUniqueKeys, Encoder.decodeBase64 | Copied. | TestContractFetchUniqueKeysDecoding, TestAnyUndecodableKey |
+| `POST /api/samples/fetch` with `uniqueSampleKeys` that are all skipped (each decodes but has no `:`, or is empty) lists the samples of every study, because the query then has no study filter. `patients/fetch` answers an empty list. | UniqueKeyExtractor.extractUniqueKeys, ClickhouseSampleMapper | Fixed in go. go answers an empty list. | TestContractFetchUniqueKeysDecoding |
 | A sample keyword search with `sortBy` fails with a 500 unless `projection=ID`. The query writes two `ORDER BY` clauses, one for `sortBy` and one for the keyword match, which is a SQL error. | ClickhouseSampleMapper.xml, `sortAndLimit` | Fixed in go. go answers with the matches, the best matches first and then in the order of `sortBy`. | TestContractSamplesKeywordSortByFullProjection |
 | `clinical-events-meta` and `survival-data` fail with a 500 when they name more than one patient. A database query calls the method `SqlUtils.combineStudyAndPatientIds`, which does not exist. | ClinicalEventMapper; www and fixtures | Fixed in go. go answers with the data. | corpus `clinical-events-meta`, `survival-data*`; TestContractClinicalEventsMetaRequests, TestContractSurvivalFromEvents |
 | `treatments/patient` and `treatments/sample`, asked for studies or samples without treatment data, return the treatments of every study in the portal. For acbc_mskcc_2015 that is 1,445 rows. | TreatmentServiceImpl filters every sample out; TreatmentMapper builds no WHERE for empty lists | Fixed in go. go returns an empty list. | known.go |

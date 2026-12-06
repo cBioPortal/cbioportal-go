@@ -121,6 +121,38 @@ func TestContractPatientsFetchByUniqueKeys(t *testing.T) {
 	}
 }
 
+// Java decodes every unique key with the JDK's strict base64 decoder: a key
+// that is not base64 fails with a 500 (Spring's error body), while a key that
+// decodes but has no ":" is skipped. When every key is skipped, Java's samples
+// fetch lists the samples of all studies; go answers an empty list.
+func TestContractFetchUniqueKeysDecoding(t *testing.T) {
+	requireAPI(t)
+	good := javaKey("TCGA-A1-A0SB", "study_es_0")
+	for _, c := range []struct {
+		path, body string
+		status     int
+	}{
+		{"/api/samples/fetch", `{"uniqueSampleKeys":["bogus"]}`, 500},
+		{"/api/samples/fetch", `{"uniqueSampleKeys":["!!!!"]}`, 500},
+		{"/api/samples/fetch?projection=META", `{"uniqueSampleKeys":["bogus"]}`, 500},
+		{"/api/samples/fetch", `{"uniqueSampleKeys":["` + good + `","bogus"]}`, 500},
+		{"/api/patients/fetch", `{"uniquePatientKeys":["bogus"]}`, 500},
+		{"/api/patients/fetch", `{"uniquePatientKeys":["` + good + `","!!"]}`, 500},
+		{"/api/samples/fetch", `{"uniqueSampleKeys":["Ym9ndXM"]}`, 200},
+		{"/api/patients/fetch", `{"uniquePatientKeys":["Ym9ndXM"]}`, 200},
+	} {
+		resp, b := rawDo(t, "POST", c.path, c.body)
+		if resp.StatusCode != c.status {
+			t.Errorf("%s %s: %d %s, want %d", c.path, c.body, resp.StatusCode, b, c.status)
+		} else if c.status == 500 && !strings.Contains(string(b), `"error":"Internal Server Error"`) {
+			t.Errorf("%s %s: %s, want Spring's 500 body", c.path, c.body, b)
+		}
+	}
+	var d []map[string]any
+	post(t, "/api/samples/fetch", map[string]any{"uniqueSampleKeys": []string{"Ym9ndXM"}}, &d)
+	wantEq(t, len(d), 0)
+}
+
 func TestContractMutationsFetchByProfileIds(t *testing.T) {
 	requireAPI(t)
 	var d []map[string]any
