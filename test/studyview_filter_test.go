@@ -67,6 +67,21 @@ func TestContractFilterClinicalNumericWholeRange(t *testing.T) {
 	wantEq(t, filteredCount(t, f([]map[string]any{{"value": "NA"}})), 35)
 }
 
+// A numeric range together with NA selects the samples in the range and the
+// samples without a number. Java fails with "SQL exception" for this
+// combination.
+func TestContractFilterClinicalNumericRangeAndNA(t *testing.T) {
+	requireAPI(t)
+	count := func(values ...map[string]any) int {
+		return filteredCount(t, es0(map[string]any{"clinicalDataFilters": []map[string]any{{
+			"attributeId": "OS_MONTHS", "values": values}}}))
+	}
+	rng, na := map[string]any{"start": 0, "end": 6}, map[string]any{"value": "NA"}
+	wantEq(t, count(na), 35)
+	wantEq(t, count(rng, na), count(rng)+count(na))
+	wantEq(t, count(na, rng), count(rng)+count(na))
+}
+
 func TestContractFilterGeneMutation(t *testing.T) {
 	requireAPI(t)
 	f := es0(map[string]any{"geneFilters": []map[string]any{{
