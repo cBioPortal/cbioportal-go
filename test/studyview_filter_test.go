@@ -123,6 +123,13 @@ func TestContractFilterCaseList(t *testing.T) {
 	wantEq(t, filteredCount(t, es0(map[string]any{"caseLists": [][]string{{"cnaseq"}}})), 788)
 }
 
+// A case list name matches literally. Java matches it with LIKE, where an
+// underscore stands for any character, so "cna_eq" would select cnaseq.
+func TestContractFilterCaseListNameIsLiteral(t *testing.T) {
+	requireAPI(t)
+	wantEq(t, filteredCount(t, es0(map[string]any{"caseLists": [][]string{{"cna_eq"}}})), 0)
+}
+
 func TestContractFilterGenomicDataCna(t *testing.T) {
 	requireAPI(t)
 	f := es0(map[string]any{"genomicDataFilters": []map[string]any{{

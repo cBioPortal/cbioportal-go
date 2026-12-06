@@ -22,12 +22,12 @@ them, go answers as Java does.
 Every fix and every added parameter is listed here, most with a test that
 keeps it working.
 
-**Summary.** The page has 106 entries:
+**Summary.** The page has 107 entries:
 
 | What go does | Entries | Meaning |
 |---|---|---|
 | Copied | 59 | go does the same thing as Java, on purpose. |
-| Fixed in go | 35 | Java gives an error or wrong data, or ignores a paging or sorting parameter, and go gives the right answer. |
+| Fixed in go | 36 | Java gives an error or wrong data, or ignores a paging or sorting parameter, and go gives the right answer. |
 | Added in go | 1 | go accepts a parameter that Java's endpoint does not have, so Java ignores it. Without the parameter, go answers as Java does. |
 | Can't match | 10 | Java gives a random or changing answer, so go cannot give the same one. |
 | Does not apply | 1 | The quirk has no counterpart in go. |
@@ -85,7 +85,7 @@ A few more terms used below:
 
 ## What go fixes
 
-This table collects all 37 fixes in one place. It shows what a client gets
+This table collects all 39 fixes in one place. It shows what a client gets
 from go that it would not get from Java. Most fixes are in the API. The
 last three are in the importer: go keeps data that Java throws away, or
 stores less where Java stores empty rows.
@@ -115,6 +115,7 @@ stores less where Java stores empty rows.
 | A clinical data filter on an attribute none of the studies has, on the `/api/legacy/` study view endpoints | Java drops the filter and answers for every sample. | go applies it, so no sample matches, as Java's newer endpoints do. |
 | A gene filter whose query lists two or more alterations | Java also selects the samples with any later alteration in any gene. | go selects the samples with one of the alterations in that gene. |
 | A numerical clinical data filter with a range and NA | Java fails with a 500 ("SQL exception"). | go answers with the samples in the range and the NA samples. |
+| A case list name with an underscore, in a study view filter | Java reads the underscore as "any character", so it also selects other lists. | go matches the name literally. |
 | Generic assay data, `projection=ID` | Java fails with a 500. | go answers with the data. |
 | META on six fetch endpoints | Java ignores META and returns the records without a total count. | go returns an empty body with the total count. |
 | `mutations/fetch` with `sampleMolecularIdentifiers` | Java returns each sample's mutations from every mutation profile of its study, such as the `_uncalled` profile next to `_mutations`. | go returns the mutations of the profiles named. |
@@ -283,6 +284,7 @@ asks every crawler to stay away and the sitemaps answer 404, whatever
 | Namespace attributes are read from one record per table and study, picked at random. | NamespaceMapper | Fixed in go. go reads every record. | TestContractNamespaceAttributes |
 | A gene filter whose query lists two or more alterations, such as `AMP` and `HOMDEL`, selects the samples with the first alteration in that gene, and also the samples with any later alteration in any gene. For `acc_tcga`, TP53 with `["AMP", "HOMDEL"]` gives 76 samples instead of 1. | ClickhouseStudyViewFilterMapper (`sampleUniqueIdsFromStudyViewFilter`, the gene filter): it writes `gene = X AND (cna = a) OR (cna = b)`, and AND binds tighter than OR | Fixed in go. go requires the gene for every alteration. | TestContractFilterGeneSeveralAlterations, known.go |
 | A numerical clinical data filter that selects a range together with NA, such as `[{"start": 1, "end": 3}, {"value": "NA"}]`, fails with a 500 ("SQL exception"). | ClickhouseStudyViewFilterMapper (`numericalClinicalDataCountFilter`) | Fixed in go. go answers with the samples in the range and the samples without a number. | TestContractFilterClinicalNumericRangeAndNA |
+| A case list filter matches the list name with `LIKE`, so an underscore in the name stands for any character. The name `a_l` selects the samples of `acc_tcga_all`. | ClickhouseStudyViewFilterMapper (`sl.stable_id LIKE concat('%_', list)`) | Fixed in go. go matches the name literally: a list id must end with `_` and the name. | TestContractFilterCaseListNameIsLiteral |
 
 ## Sessions and export
 
