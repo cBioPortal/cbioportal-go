@@ -723,3 +723,25 @@ func TestContractMolecularDataOfMutationProfile(t *testing.T) {
 	resp, _ := rawDo(t, "GET", "/api/molecular-profiles/study_es_0_gistic/molecular-data?sampleListId=study_es_0_all&entrezGeneId=7157", "")
 	wantEq(t, resp.StatusCode, http.StatusOK)
 }
+
+// TestContractBinMethodDefaultsToDynamic pins Java's default: without
+// dataBinMethod, or with it empty, the bin counts are the DYNAMIC ones.
+func TestContractBinMethodDefaultsToDynamic(t *testing.T) {
+	requireAPI(t)
+	body := map[string]any{
+		"attributes": []map[string]any{{"attributeId": "AGE"}, {"attributeId": "OS_MONTHS"}},
+		"studyViewFilter": map[string]any{"studyIds": []string{"study_es_0"},
+			"clinicalDataFilters": []map[string]any{{"attributeId": "OS_STATUS", "values": []map[string]any{{"value": "0:LIVING"}}}}},
+	}
+	bins := func(query string) []any {
+		var out []any
+		postNumbers(t, "/api/clinical-data-bin-counts/fetch"+query, body, &out)
+		return out
+	}
+	dynamic, static := bins("?dataBinMethod=DYNAMIC"), bins("?dataBinMethod=STATIC")
+	if reflect.DeepEqual(dynamic, static) {
+		t.Fatal("STATIC and DYNAMIC bins are the same; pick a filter that tells them apart")
+	}
+	wantEq(t, bins(""), dynamic)
+	wantEq(t, bins("?dataBinMethod="), dynamic)
+}

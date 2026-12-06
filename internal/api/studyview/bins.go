@@ -34,7 +34,7 @@ type binMethodField struct {
 
 func (o binFilterOpts) options(method string, nonClinical bool, rawBinMethod binMethodField) databin.Options {
 	opts := databin.Options{
-		Method:              databin.Static,
+		Method:              databin.Dynamic,
 		CustomBins:          o.CustomBins,
 		BinsGeneratorConfig: o.BinsGeneratorConfig,
 		DisableLogScale:     o.DisableLogScale,
@@ -42,8 +42,10 @@ func (o binFilterOpts) options(method string, nonClinical bool, rawBinMethod bin
 		End:                 o.End,
 		NonClinical:         nonClinical,
 	}
-	if strings.EqualFold(method, "DYNAMIC") {
-		opts.Method = databin.Dynamic
+	// Java's @RequestParam(defaultValue = "DYNAMIC"): a missing or empty
+	// dataBinMethod bins dynamically.
+	if strings.EqualFold(method, "STATIC") {
+		opts.Method = databin.Static
 	}
 	switch {
 	case rawBinMethod.set && rawBinMethod.value == nil:
