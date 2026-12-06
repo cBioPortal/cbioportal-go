@@ -13,6 +13,7 @@ prints its settings with `-h`.
 ## Contents
 
 - [cbioportal-import](#cbioportal-import)
+  - [Options of single commands](#options-of-single-commands)
   - [Fitting a build to the ClickHouse servers](#fitting-a-build-to-the-clickhouse-servers)
 - [cbioportal-api](#cbioportal-api)
   - [Where the frontend comes from](#where-the-frontend-comes-from)
@@ -115,6 +116,27 @@ The importer exits with one of three codes:
 | 0 | The command worked. |
 | 1 | The command failed. It prints `cbioportal-import: <command>: <error>` to stderr. |
 | 2 | The command line was wrong. A mistyped command or flag gets a suggestion, such as `(did you mean --raw-db?)`. |
+
+### Options of single commands
+
+These options belong to one command each. `cbioportal-import <command> -h`
+lists all of a command's options.
+
+| Command | Option | What it does |
+|---|---|---|
+| `ingest`, `import-study` | `--production-rules` | Stages a study as cBioPortal's production import does: it loads every `data_mutations*` file and adds `CANCER_TYPE` from OncoTree. |
+| `transform` | `--raw-db`, `--ref-db` | The staging and reference databases to read. The defaults are `cbioportal_raw` and `cbioportal_ref`. |
+| `transform` | `--from-prod` | Only for the move from Java. Builds go's tables from a clone of a Java cBioPortal production database, which `--ref-db` names. See [Deployment](deployment.md#mirroring-production). |
+| `import-study` | `--raw-db`, `--ref-db` | The staging and reference databases. The defaults are the portal database's name with `_raw` and `_ref` added. |
+| `import-study` | `--seed <seed.sql.gz>` | A seed file to load the reference data from, when the reference database has no genes yet. |
+| `import-study` | `--gene-panels <dir>` | A folder of shared gene panels to load, when the raw database has none. |
+| `import-study` | `--reload-panels` | Loads `--gene-panels` even when the raw database already has shared gene panels. |
+| `import-study` | `--lock-wait` | How long to wait for another import to finish. The default is 2 hours. |
+| `import-study` | `--lock-stale` | Another import's lock is taken over when its owner has not refreshed it for this long. The default is 10 minutes. |
+| `import-study` | `--lock-table` | The name of the lock table in the raw database. The default is `_import_lock`. |
+| `import-study` | `--owner` | The name this import holds the lock as. The default is the host name and the process id. |
+| `fetch-datahub` | `--ref` | The datahub branch, commit or `pull/<N>/head` to check out. The default is `master`. |
+| `validate` | `-s`, `-p`, `-n`, `-m`, `--html-table` | See [Study validator](validator.md). |
 
 ### Fitting a build to the ClickHouse servers
 
