@@ -34,6 +34,23 @@ func TestStudyDirs(t *testing.T) {
 	}
 }
 
+func TestStudyIDFromMetaText(t *testing.T) {
+	for _, c := range []struct{ name, meta, want string }{
+		{"plain", "type_of_cancer: brca\ncancer_study_identifier: brca_x\nname: X\n", "brca_x"},
+		{"no space after the colon", "cancer_study_identifier:brca_x\n", "brca_x"},
+		{"windows line ends", "type_of_cancer: brca\r\ncancer_study_identifier: brca_x\r\n", "brca_x"},
+		{"indented", "  cancer_study_identifier:  brca_x  \n", "brca_x"},
+		{"first one wins", "cancer_study_identifier: a\ncancer_study_identifier: b\n", "a"},
+		{"a longer key does not match", "cancer_study_identifier_old: a\n", ""},
+		{"missing", "name: X\n", ""},
+		{"empty", "", ""},
+	} {
+		if got := StudyIDFromMeta(c.meta); got != c.want {
+			t.Errorf("%s: got %q, want %q", c.name, got, c.want)
+		}
+	}
+}
+
 func TestSparsePatterns(t *testing.T) {
 	got := SparsePatterns([]string{"public/a", "/public/b/", ""})
 	want := []string{"/public/a/", "/public/b/", "/reference_data/gene_panels/", "/seedDB/seed-cbioportal_hg19_hg38_*.sql.gz"}
