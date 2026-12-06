@@ -163,7 +163,7 @@ func (s Server) referenceGenomeGenes(w http.ResponseWriter, r *http.Request) {
 func (s Server) referenceGenomeGeneGet(w http.ResponseWriter, r *http.Request) {
 	entrez, err := strconv.ParseInt(r.PathValue("geneId"), 10, 32)
 	if err != nil {
-		http.Error(w, "geneId must be an integer", http.StatusBadRequest)
+		core.WriteError(w, http.StatusBadRequest, core.MsgIntMismatch(r.PathValue("geneId")))
 		return
 	}
 	out, err := s.refGenomeGenes(r.PathValue("genomeName"), fmt.Sprintf("g.entrez_gene_id = %d", entrez), nil)

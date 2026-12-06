@@ -884,6 +884,16 @@ func TestContractCustomDataBinCountsFallBackToClinical(t *testing.T) {
 	}
 }
 
+// ReferenceGenomeGeneController takes the gene id as an Integer, so a path
+// that is not an integer is a type mismatch: 400 with Java's message.
+func TestContractReferenceGenomeGeneNonIntegerId(t *testing.T) {
+	requireAPI(t)
+	for _, id := range []string{"TP53", "7157.5", "99999999999"} {
+		wantError(t, "GET", "/api/reference-genome-genes/hg19/"+id, "", 400,
+			`Request parameter type mismatch: java.lang.NumberFormatException: For input string: "`+id+`"`)
+	}
+}
+
 // Mutation and structural variant profiles have no molecular data:
 // MolecularDataServiceImpl answers them as not found.
 func TestContractMolecularDataOfMutationProfile(t *testing.T) {
