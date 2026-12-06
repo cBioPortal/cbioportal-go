@@ -1,14 +1,20 @@
 # Command-line conventions
 
-go has five programs. `cbioportal-import` loads studies, and
-`cbioportal-api` serves the portal. `cbioportal-curate` does both on one
-computer, with ClickHouse inside the program. `cbioportal-ops` runs the cBioPortal
-team's own jobs for cbioportal.org. `cbioportal-rewrite-test` compares go
-with the Java cBioPortal it replaces, for example by copying production's
-database and replaying production's requests. This page lists the rules they share. The rules make
-the programs easy to use from scripts and by AI agents, as well as by
-people. Each program's commands and settings are in
-[Configuration](configuration.md).
+This page lists the rules that go's five programs share. The programs are:
+
+- `cbioportal-import` loads studies.
+- `cbioportal-api` serves the portal.
+- `cbioportal-curate` does both on one computer, with ClickHouse inside the
+  program.
+- `cbioportal-ops` runs the cBioPortal team's own jobs for cbioportal.org.
+- `cbioportal-rewrite-test` compares go with the Java cBioPortal it
+  replaces, for example by copying production's database and replaying
+  production's requests.
+
+The shared rules make the programs easy to use from scripts and by AI
+agents, as well as by people. The settings of `cbioportal-import` and
+`cbioportal-api` are in [Configuration](configuration.md). The other
+programs print theirs with `-h`.
 
 ## Contents
 

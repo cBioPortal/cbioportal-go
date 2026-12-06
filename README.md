@@ -120,10 +120,10 @@ bin/cbioportal-curate datahub/public/acbc_mskcc_2015 --open
 - When you save a change to a study's files, the program imports that
   study again, in a few seconds. Reload the page to see the change.
 - `cbioportal-curate --help` lists the options.
-- It used to be called `cbioportal-local`. On its first start under the new
-  name, it moves the old data and cache folders over, so studies and the
-  downloaded engine are kept. The environment variables are now
-  `CBIOPORTAL_CURATE_DATA` and `CBIOPORTAL_CURATE_CACHE`.
+- The data folder and the cache folder can be set with `--data` and
+  `--cache`, or with `CBIOPORTAL_CURATE_DATA` and `CBIOPORTAL_CURATE_CACHE`.
+  Folders left by the program's earlier name, `cbioportal-local`, are moved
+  over on the first start, so studies and the downloaded engine are kept.
 - `make curate-app` builds it as a macOS app with a window of its own
   ([Wails](https://wails.io)): a Dock icon, Cmd+Q, the system's folder and
   save dialogs, and a progress page while the first run downloads. The
@@ -183,6 +183,7 @@ The move from Java to go ([index](docs/rewrite/README.md)):
 |---|---|
 | [Method](docs/rewrite/method.md) | How the rewrite was built and checked against the Java portal. |
 | [Parity with Java](docs/rewrite/parity.md) | The tools that compare go's answers with Java's, including the nightly job. |
+| [Java-schema copy](docs/rewrite/java-schema.md) | Writing a go import in Java's database schema, so Java cBioPortal can serve it. |
 | [Java quirks](docs/rewrite/java-quirks.md) | Bugs and oddities in the Java portal, and whether go copies them, fixes them, or cannot match them. |
 | [API coverage](docs/rewrite/api-coverage.md) | Every Java endpoint, whether go serves it, and which tests cover it. |
 | [Benchmark](docs/rewrite/benchmark.md) | go compared with Java: page speed, resource use, import speed, and cost. |
