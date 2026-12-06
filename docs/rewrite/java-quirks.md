@@ -22,12 +22,12 @@ them, go answers as Java does.
 Every fix and every added parameter is listed here, most with a test that
 keeps it working.
 
-**Summary.** The page has 104 entries:
+**Summary.** The page has 105 entries:
 
 | What go does | Entries | Meaning |
 |---|---|---|
 | Copied | 59 | go does the same thing as Java, on purpose. |
-| Fixed in go | 33 | Java gives an error or wrong data, or ignores a paging or sorting parameter, and go gives the right answer. |
+| Fixed in go | 34 | Java gives an error or wrong data, or ignores a paging or sorting parameter, and go gives the right answer. |
 | Added in go | 1 | go accepts a parameter that Java's endpoint does not have, so Java ignores it. Without the parameter, go answers as Java does. |
 | Can't match | 10 | Java gives a random or changing answer, so go cannot give the same one. |
 | Does not apply | 1 | The quirk has no counterpart in go. |
@@ -113,6 +113,7 @@ stores less where Java stores empty rows.
 | Alteration enrichments, a gene profiled in fewer than two groups | Java gives the gene p = 0, the most significant value, although nothing was compared. | go gives p = 1. |
 | A numerical filter whose bins cover every number, on the newer study view endpoints | Java also selects the samples without a number. With NA also selected, it selects only those. | go selects the samples in the bins, and NA when selected, as Java's `/api/legacy/` endpoints do. |
 | A clinical data filter on an attribute none of the studies has, on the `/api/legacy/` study view endpoints | Java drops the filter and answers for every sample. | go applies it, so no sample matches, as Java's newer endpoints do. |
+| A gene filter whose query lists two or more alterations | Java also selects the samples with any later alteration in any gene. | go selects the samples with one of the alterations in that gene. |
 | Generic assay data, `projection=ID` | Java fails with a 500. | go answers with the data. |
 | META on six fetch endpoints | Java ignores META and returns the records without a total count. | go returns an empty body with the total count. |
 | `mutations/fetch` with `sampleMolecularIdentifiers` | Java returns each sample's mutations from every mutation profile of its study, such as the `_uncalled` profile next to `_mutations`. | go returns the mutations of the profiles named. |
@@ -279,6 +280,7 @@ asks every crawler to stay away and the sitemaps answer 404, whatever
 | A numeric filter on a patient-level generic assay profile is ignored. | column-store study-view filter; fixtures | Fixed in go. go filters by patient. | — |
 | Categorical enrichments of a patient-level profile give a 500. | GenericAssayEnrichmentController; fixtures | Fixed in go. go answers with the enrichment. | TestContractGenericAssayCategoricalEnrichmentPatientLevelHLA |
 | Namespace attributes are read from one record per table and study, picked at random. | NamespaceMapper | Fixed in go. go reads every record. | TestContractNamespaceAttributes |
+| A gene filter whose query lists two or more alterations, such as `AMP` and `HOMDEL`, selects the samples with the first alteration in that gene, and also the samples with any later alteration in any gene. For `acc_tcga`, TP53 with `["AMP", "HOMDEL"]` gives 76 samples instead of 1. | ClickhouseStudyViewFilterMapper (`sampleUniqueIdsFromStudyViewFilter`, the gene filter): it writes `gene = X AND (cna = a) OR (cna = b)`, and AND binds tighter than OR | Fixed in go. go requires the gene for every alteration. | TestContractFilterGeneSeveralAlterations, known.go |
 
 ## Sessions and export
 

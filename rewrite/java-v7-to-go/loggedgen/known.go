@@ -192,6 +192,31 @@ func studyViewFilterOf(body string) map[string]json.RawMessage {
 	return f
 }
 
+// hasMultiAlterationGeneQuery reports a study view filter with a gene filter
+// whose gene query lists two or more alterations. Java's mapper renders the
+// alterations as `gene = X AND (cna = a) OR (cna = b)`, so every alteration
+// after the first matches any gene.
+func hasMultiAlterationGeneQuery(body string) bool {
+	var filters []struct {
+		GeneQueries [][]struct {
+			Alterations []json.RawMessage `json:"alterations"`
+		} `json:"geneQueries"`
+	}
+	if json.Unmarshal(studyViewFilterOf(body)["geneFilters"], &filters) != nil {
+		return false
+	}
+	for _, f := range filters {
+		for _, queries := range f.GeneQueries {
+			for _, q := range queries {
+				if len(q.Alterations) >= 2 {
+					return true
+				}
+			}
+		}
+	}
+	return false
+}
+
 // filterValue is one value of a clinical, genomic or generic assay data
 // filter: a range, or a categorical value.
 type filterValue struct {
@@ -398,6 +423,12 @@ var expectations = []expectation{
 			return m == "POST" && !isLegacyPost(p) && mergesToWholeRange(b)
 		},
 		options: `known="Java's DataFilterUtil.mergeDataFilters joins bins that cover every number into one range without start or end, which its mapper reads as no filter, so samples without a number (NA) pass too, or with NA also selected as a categorical filter, so only NA passes; go keeps the samples whose value is in a selected bin, and NA when selected (Fixed in go; docs/rewrite/java-quirks.md)"`,
+	},
+	{
+		match: func(m, p string, q url.Values, b string) bool {
+			return m == "POST" && !isLegacyPost(p) && hasMultiAlterationGeneQuery(b)
+		},
+		options: `known="Java's ClickhouseStudyViewFilterMapper renders a gene query with two or more alterations as gene = X AND (cna = a) OR (cna = b), so every alteration after the first matches any gene; go requires the gene for every alteration (Fixed in go; docs/rewrite/java-quirks.md)"`,
 	},
 	{
 		match: func(m, p string, q url.Values, b string) bool { return isMissingProxy(p) },

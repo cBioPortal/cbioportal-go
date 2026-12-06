@@ -85,6 +85,24 @@ func TestContractFilterGeneCnaAmp(t *testing.T) {
 	wantEq(t, filteredCount(t, f), 7)
 }
 
+// A gene query with several alterations selects the samples that have one of
+// them in that gene. Java renders `gene = X AND (cna = a) OR (cna = b)`, so
+// every alteration after the first matches any gene.
+func TestContractFilterGeneSeveralAlterations(t *testing.T) {
+	requireAPI(t)
+	count := func(alterations ...string) int {
+		return filteredCount(t, es0(map[string]any{"geneFilters": []map[string]any{{
+			"molecularProfileIds": []string{"study_es_0_gistic"},
+			"geneQueries":         [][]map[string]any{{{"hugoGeneSymbol": "ERCC5", "alterations": alterations}}},
+		}}}))
+	}
+	amp, homdel, both := count("AMP"), count("HOMDEL"), count("AMP", "HOMDEL")
+	if both < max(amp, homdel) || both > amp+homdel {
+		t.Errorf("AMP %d, HOMDEL %d, both %d: want between the larger and the sum", amp, homdel, both)
+	}
+	wantEq(t, count("HOMDEL", "AMP"), both)
+}
+
 func TestContractFilterCaseList(t *testing.T) {
 	requireAPI(t)
 	wantEq(t, filteredCount(t, es0(map[string]any{"caseLists": [][]string{{"cnaseq"}}})), 788)
