@@ -86,7 +86,7 @@ four steps:
 1. **Record.** The Java portal can log each request it gets (the setting
    `request-logging.enabled`). It recorded 1.66 million requests, with
    their method, path, query, body and status. They are stored in the
-   `cbioportal_qc.logged_requests` table. This is the same data used by the
+   ClickHouse table of logged requests. This is the same data used by the
    quality-check tool in cBioPortal/cbioportal#12238.
 2. **Pick a sample.** `rewrite/java-v7-to-go/loggedgen` picks a set of requests that
    covers every endpoint, with more requests for the busy ones. It leaves

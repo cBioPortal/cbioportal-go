@@ -65,8 +65,8 @@ difference: the Java bugs go fixes, and the answers go cannot match.
 
 ### Logged production requests
 
-Production logs the API requests it receives in the ClickHouse table
-`cbioportal_qc.logged_requests`. `rewrite/java-v7-to-go/loggedgen` picks a sample of
+Production logs the API requests it receives in a ClickHouse table of logged
+requests. `rewrite/java-v7-to-go/loggedgen` picks a sample of
 them, GET and POST, in proportion to how often each endpoint is called.
 
 It also marks requests whose difference is expected. The list is in
@@ -151,7 +151,7 @@ builds a list of about 5,000 logged requests. Every run builds a new list
 first, so each night tests different requests:
 
 - They come from the previous day (midnight to midnight, UTC) of
-  `cbioportal_qc.logged_requests`. `CORPUS_SINCE` and `CORPUS_UNTIL` set
+  that table. `CORPUS_SINCE` and `CORPUS_UNTIL` set
   another window. Each distinct request counts once.
 - Only requests to www.cbioportal.org and api.cbioportal.org, only read-only
   endpoints, only those that returned 200 with a complete body.

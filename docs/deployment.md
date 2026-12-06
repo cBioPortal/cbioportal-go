@@ -132,8 +132,8 @@ under `apps/cbioportal-go/`. Their passwords and keys are in
 portal-configuration under `secrets/cbioportal-go/`.
 
 It reads ClickHouse Cloud databases in two copies, blue and green:
-`dev_cbioportal_public_go_blue` and `dev_cbioportal_public_go_green`, each
-with `_raw` and `_ref` companion databases. One copy serves the site while
+`<prefix>_blue` and `<prefix>_green`, each with `_raw` and `_ref` companion
+databases. One copy serves the site while
 the other is rebuilt. The ConfigMap `cbioportal-go-active` says which copy is
 live.
 
@@ -245,7 +245,7 @@ the LibreChat copy job:
    serves. It reads this from `public_db.active_color` in the
    `cbioportal-db-status` ConfigMap, which the public color swap sets when
    it switches www to a new import. It reads when that copy was last
-   imported from `publicdb_update_management_database.update_status`.
+   imported from production's import status table.
    It stops without changes while an import into the live copy is running,
    or when the live go copy was already built from that import. The import
    it was built from is recorded in `<prefix>_<color>_ref._go_mirror_source`.
@@ -266,7 +266,7 @@ the LibreChat copy job:
    [Safety checks](#safety-checks)).
 4. It empties go's inactive copy. It drops tables without waiting for
    ClickHouse to delete their data, so this takes seconds. Then it clones every table of
-   `cbioportal_public_<color>` into `<prefix>_<color>_ref`, except the login
+   production's database of that color into `<prefix>_<color>_ref`, except the login
    and password tables. ClickHouse's `CREATE TABLE … CLONE AS` makes this
    copy without duplicating the data on disk, in about 20 s.
 5. It builds the portal database from the clone, as this command does:
@@ -438,7 +438,7 @@ knowledgesystems-k8s-deployment under `apps/cbioportal-hub/`.
 
 ### Following datahub's master branch
 
-The hub's databases are `dev_cbioportal_hub_go`, `_raw` and `_ref`. A
+The hub has a portal database of its own, with `_raw` and `_ref` companions. A
 CronJob runs `cbioportal-ops hub sync-master` every minute. Only one runs
 at a time: a new one is not started while the last is still running. Each
 run:
@@ -480,7 +480,8 @@ For each new commit of a datahub pull request labelled `preview`, Argo CD
 (the tool that deploys to the cluster) starts a job that runs
 [`ops/cbioportal.org/hub-import.sh`](../ops/cbioportal.org/hub-import.sh),
 which calls `cbioportal-ops hub import-pr`. The preview has its own
-databases, `dev_cbioportal_go_prdatahub<N>`, `_raw` and `_ref`, and its own
+databases (named after the pull request's number, with `_raw` and `_ref`
+companions), and its own
 API pod, so previews never change the hub or each other.
 
 A `hub-preview:` line in the pull request description chooses what the
@@ -591,8 +592,8 @@ same AWS region as datahub's file store, so the download costs little.
 
 A cbioportal-go pull request labelled `preview` gets its own copy of the
 portal at `https://pr-<N>.gopreview.cbioportal.org`. It runs the pull
-request's image on its own databases (`dev_cbioportal_go_pr<N>`, `_raw` and
-`_ref`), built with the pull request's own `ingest` and `transform`. That way
+request's image on its own databases (named after the pull request's number, with `_raw` and
+`_ref` companions), built with the pull request's own `ingest` and `transform`. That way
 changes to the database layout are tested too.
 
 The "Preview Configuration" section of the pull request description chooses

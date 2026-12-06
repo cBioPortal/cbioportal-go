@@ -45,7 +45,7 @@ GitHub API, `DATAHUB_GIT` and `DATAHUB_LFS_URL` at another datahub.
 
 | Setting | Default | Meaning |
 |---|---|---|
-| `HUB_DB` | `dev_cbioportal_hub_go` | the hub's portal database; `HUB_RAW_DB` and `HUB_REF_DB` default to it plus `_raw` and `_ref` |
+| `HUB_DB` | `<hub db>` | the hub's portal database; `HUB_RAW_DB` and `HUB_REF_DB` default to it plus `_raw` and `_ref` |
 | `DATAHUB_BRANCH` | `master` | the datahub branch the hub follows |
 | `RETRY_AFTER` | 1800 | seconds to wait before trying again a commit whose import failed |
 | `LOCK_WAIT`, `LOCK_STALE`, `LOCK_POLL` | 7200, 600, 30 | seconds to wait for another import, without a heartbeat before a lock is taken over, between checks |
@@ -84,9 +84,9 @@ reports of every study stay on the volume.
 |---|---|---|
 | `PR_NUMBER` | (required) | the datahub pull request |
 | `HEAD_SHA` | the PR's head | the commit this job is for; a job for an older commit stops |
-| `HUB_PR_DB_PREFIX` | `dev_cbioportal_go_prdatahub` | the preview's databases are `<prefix><N>`, `_raw` and `_ref` |
+| `HUB_PR_DB_PREFIX` | `<datahub preview prefix>` | the preview's databases are `<prefix><N>`, `_raw` and `_ref` |
 | `HUB_PR_BASE` | `https://datahub-pr-<N>.gopreview.cbioportal.org` | the preview's address, for links; `<N>` is the pull request |
-| `HUB_DB` | `dev_cbioportal_hub_go` | the hub's databases, which `hub-preview: pr-studies-plus-hub` copies; `HUB_RAW_DB` and `HUB_REF_DB` default to it plus `_raw` and `_ref` |
+| `HUB_DB` | `<hub db>` | the hub's databases, which `hub-preview: pr-studies-plus-hub` copies; `HUB_RAW_DB` and `HUB_REF_DB` default to it plus `_raw` and `_ref` |
 | `HUB_BASE` | `https://hub.cbioportal.org` | the hub's address |
 | `LOCK_WAIT`, `LOCK_STALE`, `LOCK_POLL` | 7200, 600, 30 | seconds to wait for another import, without a heartbeat before a lock is taken over, between checks |
 | `WORKDIR` | `/tmp/hub-import` | scratch space for the checkout |
@@ -129,7 +129,7 @@ was imported already in the same mode is not imported again
 | `PR_NUMBER` | (required for setup) | the cbioportal-go pull request |
 | `HEAD_SHA` | the PR's head | the commit of this image; when the PR has moved on, setup leaves it to the newer image |
 | `PR_BODY` | read from GitHub | the PR description |
-| `DB_PREFIX` | `dev_cbioportal_go_pr` | the databases are `<prefix><N>`, `_raw` and `_ref` |
+| `DB_PREFIX` | `<preview prefix>` | the databases are `<prefix><N>`, `_raw` and `_ref` |
 | `PREVIEW_URL` | `https://pr-<N>.gopreview.cbioportal.org` | the preview's address |
 | `GO_REPO` | `cBioPortal/cbioportal-go` | the repository of the pull requests |
 | `DATAHUB_REF` | `master` | the datahub branch for `preview-data: studies` |

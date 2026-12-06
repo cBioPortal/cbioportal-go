@@ -88,7 +88,7 @@ These numbers come from real API traffic on 2026-10-06, 05:00–15:20 UTC.
 | Deployment | `cbioportal-backend-public-api-green`, 2 pods, `v7.1.2-web-shenandoah` | `cbioportal-go-api`, 2 pods, `cbioportal-go:latest` |
 | Memory request / limit | 4 / 7 GiB | 512 MiB / 2 GiB |
 | Response cache | Redis, kept 60 min | none (only study metadata is cached in memory) |
-| Database | production database | the same data on the same ClickHouse service (`dev_cbioportal_public_go_green`, from 14:10 `dev_cbioportal_public_go_blue`, rebuilt with current code) |
+| Database | production database | the same data on the same ClickHouse service (the green copy, from 14:10 the blue copy, rebuilt with current code) |
 | Requests | www's non-browser requests, plus 2% of api.cbioportal.org | 10% of www's non-browser requests; responses thrown away |
 
 Browser traffic is not mirrored. Java handled about 3 requests a second, so
