@@ -863,7 +863,7 @@ func TestContractGenericAssayDataUnknownProfile(t *testing.T) {
 
 // BasicDataBinner bins ids that are not custom charts as clinical attributes.
 // The not-ready-yet endpoint answers the clinical bins; the legacy path
-// /api/custom-data-bin-counts/fetch answers an empty body, as before.
+// /api/custom-data-bin-counts/fetch answers an empty list.
 func TestContractCustomDataBinCountsFallBackToClinical(t *testing.T) {
 	requireAPI(t)
 	body := `{"attributes":[{"attributeId":"OS_MONTHS"}],"studyViewFilter":{"studyIds":["study_es_0"]}}`
@@ -878,8 +878,8 @@ func TestContractCustomDataBinCountsFallBackToClinical(t *testing.T) {
 			t.Errorf("%s: %d %s, want %s", method, resp.StatusCode, got, want)
 		}
 		resp, got = rawDo(t, "POST", "/api/custom-data-bin-counts/fetch"+q, body)
-		if resp.StatusCode != http.StatusOK || strings.TrimSpace(string(got)) != "" {
-			t.Errorf("%s legacy path: %d %s, want an empty 200", method, resp.StatusCode, got)
+		if resp.StatusCode != http.StatusOK || strings.TrimSpace(string(got)) != "[]" {
+			t.Errorf("%s legacy path: %d %s, want 200 []", method, resp.StatusCode, got)
 		}
 	}
 }
