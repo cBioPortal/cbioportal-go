@@ -10,6 +10,8 @@ import (
 	"path/filepath"
 	"strings"
 	"time"
+
+	"github.com/cbioportal/cbioportal-go/internal/cli"
 )
 
 // writeCorpus writes the logged-traffic corpus to out: about CORPUS_N
@@ -29,7 +31,7 @@ func writeCorpus(root, out string, night time.Time, stderr io.Writer) error {
 	args := corpusArgs(night)
 	if os.Getenv("CLICKHOUSE_URL") == "" {
 		home, _ := os.UserHomeDir()
-		if err := loadEnvFile(env("CLOUD_ENV", filepath.Join(home, ".config/cbioportal-go/cloud.env"))); err != nil {
+		if err := loadEnvFile(cli.EnvOr("CLOUD_ENV", filepath.Join(home, ".config/cbioportal-go/cloud.env"))); err != nil {
 			return err
 		}
 	}
@@ -72,13 +74,6 @@ func writeCorpus(root, out string, night time.Time, stderr io.Writer) error {
 	}
 	fmt.Fprintf(stderr, "corpus: %d requests in %s\n", n, out)
 	return nil
-}
-
-func env(key, def string) string {
-	if v := os.Getenv(key); v != "" {
-		return v
-	}
-	return def
 }
 
 // loadEnvFile sets the KEY=VALUE lines of a shell environment file in the
@@ -126,12 +121,12 @@ func corpusArgs(night time.Time) []string {
 	const timeLayout = "2006-01-02 15:04:05"
 	until := night.Truncate(24 * time.Hour)
 	return []string{"run", "./rewrite/java-v7-to-go/loggedgen",
-		"-n", env("CORPUS_N", "5000"),
-		"-min", env("CORPUS_MIN", "3"),
-		"-seed", env("CORPUS_SEED", until.Format("20060102")),
+		"-n", cli.EnvOr("CORPUS_N", "5000"),
+		"-min", cli.EnvOr("CORPUS_MIN", "3"),
+		"-seed", cli.EnvOr("CORPUS_SEED", until.Format("20060102")),
 		"-alloc", "sqrt",
-		"-since", env("CORPUS_SINCE", until.AddDate(0, 0, -1).Format(timeLayout)),
-		"-until", env("CORPUS_UNTIL", until.Format(timeLayout)),
-		"-api-share", env("CORPUS_API_SHARE", "0.25"),
+		"-since", cli.EnvOr("CORPUS_SINCE", until.AddDate(0, 0, -1).Format(timeLayout)),
+		"-until", cli.EnvOr("CORPUS_UNTIL", until.Format(timeLayout)),
+		"-api-share", cli.EnvOr("CORPUS_API_SHARE", "0.25"),
 	}
 }
