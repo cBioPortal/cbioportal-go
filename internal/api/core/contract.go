@@ -546,10 +546,10 @@ var contractRoutes = []contractRoute{
 	{method: "GET", pattern: "/api/studies/{studyId}/molecular-profiles", params: paged(legacyProjection, molecularProfileSort), exists: []string{"study"}, shape: molecularProfileShape, nest: "study", nestAfter: "showProfileInAnalysisTab"},
 	{method: "POST", pattern: "/api/molecular-profiles/fetch", params: []Param{projectionParamOf(legacyProjection)}, shape: molecularProfileShape, nest: "study", nestAfter: "showProfileInAnalysisTab",
 		filter: molecularProfileFilterSchema, intercepted: "interceptedMolecularProfileFilter"},
-	{method: "GET", pattern: "/api/molecular-profiles/{molecularProfileId}/mutations", exists: []string{"profile"},
+	{method: "GET", pattern: "/api/molecular-profiles/{molecularProfileId}/mutations", exists: []string{"mutationProfile"},
 		params: append([]Param{sampleListIDParam, {Name: "entrezGeneId", required: true}},
 			paged(legacyProjection, mutationSort)...)},
-	{method: "POST", pattern: "/api/molecular-profiles/{molecularProfileId}/mutations/fetch", exists: []string{"profile"},
+	{method: "POST", pattern: "/api/molecular-profiles/{molecularProfileId}/mutations/fetch", exists: []string{"mutationProfile"},
 		params: paged(legacyProjection, mutationSort), filter: mutationFilterSchema},
 	{method: "POST", pattern: "/api/mutations/fetch", params: paged(legacyProjection, mutationSort),
 		filter: mutationMultipleStudyFilterSchema, intercepted: "interceptedMutationMultipleStudyFilter"},
@@ -559,9 +559,9 @@ var contractRoutes = []contractRoute{
 		params: []Param{projectionParamOf(legacyProjection)}, filter: molecularDataFilterSchema},
 	{method: "POST", pattern: "/api/molecular-data/fetch", params: []Param{projectionParamOf(legacyProjection)},
 		filter: molecularDataMultipleStudyFilterSchema, intercepted: "interceptedMolecularDataMultipleStudyFilter"},
-	{method: "GET", pattern: "/api/molecular-profiles/{molecularProfileId}/discrete-copy-number", exists: []string{"profile"},
+	{method: "GET", pattern: "/api/molecular-profiles/{molecularProfileId}/discrete-copy-number", exists: []string{"discreteCopyNumberProfile"},
 		params: []Param{sampleListIDParam, discreteCopyNumberEventType, projectionParamOf(legacyProjection)}},
-	{method: "POST", pattern: "/api/molecular-profiles/{molecularProfileId}/discrete-copy-number/fetch", exists: []string{"profile"},
+	{method: "POST", pattern: "/api/molecular-profiles/{molecularProfileId}/discrete-copy-number/fetch", exists: []string{"discreteCopyNumberProfile"},
 		params: []Param{discreteCopyNumberEventType, projectionParamOf(legacyProjection)}, bodyAt: 1, filter: discreteCopyNumberFilterSchema},
 	{method: "POST", pattern: "/api/molecular-profiles/{molecularProfileId}/discrete-copy-number-counts/fetch", exists: []string{"profile"}},
 	{method: "POST", pattern: "/api/molecular-profiles/{molecularProfileId}/gene-panel-data/fetch", exists: []string{"profile"},
@@ -723,6 +723,23 @@ func (s *State) missing(kind string, v map[string]string) string {
 		}
 	case "profile":
 		if !s.cachedRowExists("SELECT 1 FROM molecular_profile WHERE molecular_profile_id = {profile:String} LIMIT 1",
+			ch.Params{"profile": v["molecularProfileId"]}) {
+			return MsgMolecularProfileNotFound(v["molecularProfileId"])
+		}
+	case "mutationProfile":
+		// MutationServiceImpl.validateMolecularProfile: only a mutation
+		// profile is found.
+		if !s.cachedRowExists("SELECT 1 FROM molecular_profile WHERE molecular_profile_id = {profile:String} "+
+			"AND molecular_alteration_type IN ('MUTATION_EXTENDED', 'MUTATION_UNCALLED') LIMIT 1",
+			ch.Params{"profile": v["molecularProfileId"]}) {
+			return MsgMolecularProfileNotFound(v["molecularProfileId"])
+		}
+	case "discreteCopyNumberProfile":
+		// DiscreteCopyNumberServiceImpl.validateMolecularProfile: only a
+		// discrete copy-number profile is found (DISCRETE_LONG files are
+		// stored as DISCRETE).
+		if !s.cachedRowExists("SELECT 1 FROM molecular_profile WHERE molecular_profile_id = {profile:String} "+
+			"AND molecular_alteration_type = 'COPY_NUMBER_ALTERATION' AND datatype IN ('DISCRETE', 'DISCRETE_LONG') LIMIT 1",
 			ch.Params{"profile": v["molecularProfileId"]}) {
 			return MsgMolecularProfileNotFound(v["molecularProfileId"])
 		}
