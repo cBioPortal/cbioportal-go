@@ -614,6 +614,7 @@ var contractRoutes = []contractRoute{
 	{method: "POST", pattern: "/api/clinical-data-bin-counts/fetch", params: []Param{dataBinMethodParam}},
 	{method: "POST", pattern: "/api/genomic-data-bin-counts/fetch", params: []Param{dataBinMethodParam}},
 	{method: "POST", pattern: "/api/generic-assay-data-bin-counts/fetch", params: []Param{dataBinMethodParam}},
+	{method: "POST", pattern: "/api/custom-data-bin-counts/fetch", params: []Param{dataBinMethodParam}},
 
 	// Study view counts with a projection.
 	{method: "POST", pattern: "/api/mutation-data-counts/fetch", params: []Param{projectionParamOf(legacyProjection)}},

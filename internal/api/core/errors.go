@@ -76,8 +76,10 @@ func WriteError(w http.ResponseWriter, status int, msg string) {
 // badBody is raised (as a panic, recovered by BodyErrors) by ReadBody when the
 // request body is not JSON of the shape the handler decodes into, so every
 // handler answers like Spring's HttpMessageNotReadableException without
-// checking the decode itself.
-type badBody struct{}
+// checking the decode itself. status, when set, is the answer for a body that
+// a strict request class rejects: 400, or the empty 200 of Java's
+// InvolvedCancerStudyExtractorInterceptor where that reads the body.
+type badBody struct{ status int }
 
 // ReadBody decodes the JSON request body into v (when non-nil) and drains it:
 // an unread large body makes Go close the keep-alive connection, which the
@@ -106,7 +108,13 @@ func ReadBody(r *http.Request, v any) {
 		panic(badBody{})
 	}
 	if class := javaRequestClasses[r.URL.Path]; class != "" && javaRejectsBody(raw, class) {
-		panic(badBody{})
+		// The column-store controllers (also under /api/not-ready-yet/) answer
+		// 400; the legacy ones read the body in the interceptor.
+		status := http.StatusBadRequest
+		if IsLegacyAlias(r) || (interceptedBodyPath(r.URL.Path) && !IsNotReadyYetAlias(r)) {
+			status = http.StatusOK
+		}
+		panic(badBody{status: status})
 	}
 	err = DecodeJSON(raw, v)
 	if err != nil && (malformedJSON(err) || notWholeNumber(err)) {
@@ -178,10 +186,11 @@ func BodyErrors(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		defer func() {
 			if v := recover(); v != nil {
-				if _, ok := v.(badBody); !ok {
+				bad, ok := v.(badBody)
+				if !ok {
 					panic(v)
 				}
-				if interceptedBodyPath(r.URL.Path) {
+				if bad.status == http.StatusOK || (bad.status == 0 && interceptedBodyPath(r.URL.Path)) {
 					w.WriteHeader(http.StatusOK)
 					return
 				}

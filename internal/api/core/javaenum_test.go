@@ -57,7 +57,7 @@ func TestBinMethodBodyEnum(t *testing.T) {
 
 func TestDataBinMethodParam(t *testing.T) {
 	const class = "org.cbioportal.legacy.web.parameter.DataBinMethod"
-	for _, p := range []string{"/api/clinical-data-bin-counts/fetch", "/api/genomic-data-bin-counts/fetch", "/api/generic-assay-data-bin-counts/fetch"} {
+	for _, p := range []string{"/api/clinical-data-bin-counts/fetch", "/api/genomic-data-bin-counts/fetch", "/api/generic-assay-data-bin-counts/fetch", "/api/custom-data-bin-counts/fetch"} {
 		rt, _ := matchContract("POST", p)
 		if rt == nil {
 			t.Fatalf("%s: no contract route", p)

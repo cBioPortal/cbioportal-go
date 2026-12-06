@@ -187,6 +187,7 @@ var javaRequestClasses = func() map[string]string {
 	m := map[string]string{
 		"/api/clinical-data-counts/fetch":          "ClinicalDataCountFilter",
 		"/api/clinical-data-bin-counts/fetch":      "ClinicalDataBinCountFilter",
+		"/api/custom-data-bin-counts/fetch":        "ClinicalDataBinCountFilter",
 		"/api/genomic-data-counts/fetch":           "GenomicDataCountFilter",
 		"/api/mutation-data-counts/fetch":          "GenomicDataCountFilter",
 		"/api/generic-assay-data-counts/fetch":     "GenericAssayDataCountFilter",

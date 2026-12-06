@@ -747,6 +747,37 @@ func TestContractBinOptionTypes(t *testing.T) {
 	}
 }
 
+// TestContractCustomDataBinCountsRules pins that the custom data bin counts
+// check dataBinMethod like the other bin counts, and read the body strictly:
+// the column-store alias answers 400, where Java's interceptor reads the body
+// (the /api/ path and the legacy alias) it answers an empty 200.
+func TestContractCustomDataBinCountsRules(t *testing.T) {
+	requireAPI(t)
+	study := `"studyViewFilter":{"studyIds":["study_es_0"]}`
+	const badBody = `{"message":"There is an error in the JSON format of the request payload"}`
+	mismatch := `{"message":"Request parameter type mismatch: java.lang.IllegalArgumentException: No enum constant org.cbioportal.legacy.web.parameter.DataBinMethod.BOGUS"}`
+	good := `{"attributes":[{"attributeId":"no_such_custom_attribute"}],` + study + `}`
+	bad := `{"attributes":[{"attributeId":"no_such_custom_attribute","binMethod":"x"}],` + study + `}`
+	for _, c := range []struct {
+		path, body string
+		status     int
+		want       string
+	}{
+		{"/api/custom-data-bin-counts/fetch?dataBinMethod=BOGUS", good, 400, mismatch},
+		{"/api/not-ready-yet/custom-data-bin-counts/fetch?dataBinMethod=BOGUS", good, 400, mismatch},
+		{"/api/not-ready-yet/custom-data-bin-counts/fetch?dataBinMethod=STATIC", bad, 400, badBody},
+		{"/api/not-ready-yet/custom-data-bin-counts/fetch?dataBinMethod=STATIC",
+			`{"attributes":[{"attributeId":"x","customBins":"20"}],` + study + `}`, 400, badBody},
+		{"/api/custom-data-bin-counts/fetch?dataBinMethod=STATIC", bad, 200, ""},
+	} {
+		resp, b := rawDo(t, "POST", c.path, c.body)
+		if resp.StatusCode != c.status || (c.want != "" && strings.TrimSpace(string(b)) != c.want) ||
+			(c.status == 200 && c.want == "" && strings.TrimSpace(string(b)) != "") {
+			t.Errorf("%s %s: %d %s, want %d %s", c.path, c.body, resp.StatusCode, b, c.status, c.want)
+		}
+	}
+}
+
 // Mutation and structural variant profiles have no molecular data:
 // MolecularDataServiceImpl answers them as not found.
 func TestContractMolecularDataOfMutationProfile(t *testing.T) {
