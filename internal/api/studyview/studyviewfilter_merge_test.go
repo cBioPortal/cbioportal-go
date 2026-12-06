@@ -21,11 +21,22 @@ func rangeValue(start, end string) dataFilterValue {
 func TestMergeDataFilters(t *testing.T) {
 	values := func(f *clinicalDataFilter) *[]dataFilterValue { return &f.Values }
 	consecutive := []clinicalDataFilter{{AttributeID: "AGE", Values: []dataFilterValue{
-		rangeValue("", "10"), rangeValue("10", "20"), rangeValue("20", ""),
+		rangeValue("", "10"), rangeValue("10", "20"), rangeValue("20", "30"),
 	}}}
 	got := mergeDataFilters(consecutive, values)
-	if len(got[0].Values) != 1 || got[0].Values[0].Start != nil || got[0].Values[0].End != nil {
-		t.Errorf("consecutive bins: got %+v, want one open range", got[0].Values)
+	if len(got[0].Values) != 1 || got[0].Values[0].Start != nil || got[0].Values[0].End == nil || string(*got[0].Values[0].End) != "30" {
+		t.Errorf("consecutive bins: got %+v, want (-∞, 30]", got[0].Values)
+	}
+
+	// Bins covering every number keep their bins: one range without start
+	// or end would read as no range at all.
+	na := "NA"
+	whole := []clinicalDataFilter{{AttributeID: "AGE", Values: []dataFilterValue{
+		rangeValue("", "10"), rangeValue("10", "20"), rangeValue("20", ""), {Value: &na},
+	}}}
+	got = mergeDataFilters(whole, values)
+	if len(got[0].Values) != 4 || isCategorical(got[0].Values) {
+		t.Errorf("bins covering every number: got %+v, want the 4 values kept, numerical", got[0].Values)
 	}
 
 	// A single-value bin (start == end) is not a valid bin sequence, so

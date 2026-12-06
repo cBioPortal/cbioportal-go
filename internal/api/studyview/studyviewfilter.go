@@ -869,6 +869,13 @@ func mergeDataFilters[T any](filters []T, values func(*T) *[]dataFilterValue) []
 		if numeric && cur != nil {
 			merged = append(merged, *cur)
 		}
+		// Bins that cover every number would merge into a range with
+		// neither start nor end, which reads as no range at all: Java
+		// then matches NA too, or with NA selected only NA. Such a
+		// filter keeps its bins.
+		if slices.ContainsFunc(merged, func(v dataFilterValue) bool { return v.Start == nil && v.End == nil }) {
+			continue
+		}
 		*vals = append(merged, special...)
 	}
 	return out

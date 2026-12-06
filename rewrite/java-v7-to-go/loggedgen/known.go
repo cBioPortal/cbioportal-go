@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"math/big"
 	"net/url"
 	"regexp"
 	"strings"
@@ -178,6 +179,144 @@ func filtersMissingAttribute(body string) bool {
 	return false
 }
 
+// studyViewFilterOf returns the study view filter of a body: the body
+// itself, or its studyViewFilter field.
+func studyViewFilterOf(body string) map[string]json.RawMessage {
+	f := bodyObject(body)
+	if inner, ok := f["studyViewFilter"]; ok {
+		var g map[string]json.RawMessage
+		if json.Unmarshal(inner, &g) == nil {
+			return g
+		}
+	}
+	return f
+}
+
+// filterValue is one value of a clinical, genomic or generic assay data
+// filter: a range, or a categorical value.
+type filterValue struct {
+	Start *big.Rat
+	End   *big.Rat
+	Value *string
+}
+
+func (v *filterValue) UnmarshalJSON(b []byte) error {
+	var raw struct {
+		Start *json.Number `json:"start"`
+		End   *json.Number `json:"end"`
+		Value *string      `json:"value"`
+	}
+	if err := json.Unmarshal(b, &raw); err != nil {
+		return err
+	}
+	num := func(n *json.Number) (*big.Rat, error) {
+		if n == nil {
+			return nil, nil
+		}
+		r, ok := new(big.Rat).SetString(n.String())
+		if !ok {
+			return nil, fmt.Errorf("not a number: %s", n)
+		}
+		return r, nil
+	}
+	var err error
+	if v.Start, err = num(raw.Start); err != nil {
+		return err
+	}
+	if v.End, err = num(raw.End); err != nil {
+		return err
+	}
+	v.Value = raw.Value
+	return nil
+}
+
+// mergesToWholeRange reports a study view filter with a data filter whose
+// bins Java's DataFilterUtil.mergeDataFilters joins into one range with
+// neither start nor end: bins that cover every number. Java's mapper reads
+// that range as no filter, so NA passes too, or, with NA also selected, the
+// filter as categorical, so only NA passes.
+func mergesToWholeRange(body string) bool {
+	f := studyViewFilterOf(body)
+	for _, key := range []string{"clinicalDataFilters", "genomicDataFilters", "genericAssayDataFilters"} {
+		var filters []struct {
+			Values []filterValue `json:"values"`
+		}
+		if json.Unmarshal(f[key], &filters) != nil || len(filters) == 0 {
+			continue
+		}
+		if !validDataFilters(filters) {
+			continue
+		}
+		for _, flt := range filters {
+			var start, end *big.Rat
+			var merged [][2]*big.Rat
+			numerical := false
+			for _, v := range flt.Values {
+				if v.Value != nil {
+					continue
+				}
+				numerical = true
+				switch {
+				case start == nil && end == nil:
+					start, end = v.Start, v.End
+				case end != nil && v.Start != nil && end.Cmp(v.Start) == 0:
+					end = v.End
+				default:
+					merged = append(merged, [2]*big.Rat{start, end})
+					start, end = v.Start, v.End
+				}
+			}
+			if numerical {
+				merged = append(merged, [2]*big.Rat{start, end})
+			}
+			for _, r := range merged {
+				if r[0] == nil && r[1] == nil {
+					return true
+				}
+			}
+		}
+	}
+	return false
+}
+
+// validDataFilters is Java's DataFilterUtil.areValidFilters: every filter
+// has values, a categorical value has no range, and the ranges increase
+// without overlapping. Java merges only valid filters.
+func validDataFilters(filters []struct {
+	Values []filterValue `json:"values"`
+}) bool {
+	for _, flt := range filters {
+		if len(flt.Values) == 0 {
+			return false
+		}
+		var lastStart, lastEnd *big.Rat
+		for _, v := range flt.Values {
+			if v.Value != nil {
+				if v.Start != nil || v.End != nil {
+					return false
+				}
+				continue
+			}
+			if v.Start != nil && v.End != nil && v.Start.Cmp(v.End) >= 0 {
+				return false
+			}
+			if v.Start != nil && ((lastStart != nil && lastStart.Cmp(v.Start) >= 0) || (lastEnd != nil && v.Start.Cmp(lastEnd) < 0)) {
+				return false
+			}
+			if v.End != nil && lastEnd != nil && lastEnd.Cmp(v.End) >= 0 {
+				return false
+			}
+			if v.Start != nil {
+				lastStart = v.Start
+			}
+			if v.End != nil {
+				lastEnd = v.End
+			}
+		}
+	}
+	return true
+}
+
 // hasGenes reports a request that names genes, in its query or its body.
 func hasGenes(q url.Values, body string) bool {
 	return q.Has("entrezGeneId") || q.Has("entrezGeneIds") || bodyHasGenes(body)
@@ -253,6 +392,12 @@ var expectations = []expectation{
 			return isCustomCounts(p) || strings.Contains(b, `"customDataFilters"`)
 		},
 		options: `known="custom data ids are sessions in www's session store"`,
+	},
+	{
+		match: func(m, p string, q url.Values, b string) bool {
+			return m == "POST" && !isLegacyPost(p) && mergesToWholeRange(b)
+		},
+		options: `known="Java's DataFilterUtil.mergeDataFilters joins bins that cover every number into one range without start or end, which its mapper reads as no filter, so samples without a number (NA) pass too, or with NA also selected as a categorical filter, so only NA passes; go keeps the samples whose value is in a selected bin, and NA when selected (Fixed in go; docs/rewrite/java-quirks.md)"`,
 	},
 	{
 		match: func(m, p string, q url.Values, b string) bool { return isMissingProxy(p) },

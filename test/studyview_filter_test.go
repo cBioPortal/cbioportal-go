@@ -50,6 +50,21 @@ func TestContractFilterClinicalNumericRangesMerged(t *testing.T) {
 	wantEq(t, filteredCount(t, f), 286)
 }
 
+// Bins that together cover every number select the samples with a number,
+// and with NA also the samples without one. Java joins such bins into one
+// range without start or end and then reads it as no filter (NA passes) or,
+// with NA selected, as a categorical filter (only NA passes).
+func TestContractFilterClinicalNumericWholeRange(t *testing.T) {
+	requireAPI(t)
+	bins := []map[string]any{{"end": 6}, {"start": 6}}
+	f := func(values []map[string]any) map[string]any {
+		return es0(map[string]any{"clinicalDataFilters": []map[string]any{{"attributeId": "OS_MONTHS", "values": values}}})
+	}
+	wantEq(t, filteredCount(t, f(bins)), 810)
+	wantEq(t, filteredCount(t, f(append(bins, map[string]any{"value": "NA"}))), 845)
+	wantEq(t, filteredCount(t, f([]map[string]any{{"value": "NA"}})), 35)
+}
+
 func TestContractFilterGeneMutation(t *testing.T) {
 	requireAPI(t)
 	f := es0(map[string]any{"geneFilters": []map[string]any{{
