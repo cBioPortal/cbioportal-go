@@ -59,7 +59,7 @@ next. When Java gives a different answer each time, go cannot match it.
 | API | Go's standard `net/http` server, with one handler per Java endpoint. | It is small and needs no extra libraries. Each handler matches one Java endpoint, so the two are easy to compare. |
 | Database client | ClickHouse's official Go driver. Answers are sent row by row as they are read. | Memory stays flat even for answers with 2 to 4 million rows. |
 | Statistics | Copied by hand from the Java libraries commons-math and Datumbox. | Results must match Java down to the last digit. |
-| Dependencies | The standard library first. Official, well-maintained libraries, and a few small and widely used ones, only when they are worth it. Seven in all, listed in [Architecture](../architecture.md#dependencies). | Fewer outside packages means fewer security risks and simpler builds. |
+| Dependencies | The standard library first. Official, well-maintained libraries, and a few small and widely used ones, only when they are worth it. They are listed in [Architecture](../architecture.md#dependencies). | Fewer outside packages means fewer security risks and simpler builds. |
 
 ## Verification layers
 

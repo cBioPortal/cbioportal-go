@@ -114,7 +114,7 @@ go run ./rewrite/java-v7-to-go/paritydiff -corpus .parity/logged.txt -b https://
   -ua 'Mozilla/5.0 (compatible; cbioportal-go-parity)' -a http://localhost:18091 -cache .parity/cache-api -q
 ```
 
-On 2026-10-03, 620 of 636 requests were identical and 16 were known
+In one run, 620 of 636 requests were identical and 16 were known
 differences. One more request failed on www rather than differing: for a
 study without clinical events, www can time out (HTTP 502), because Java then
 reads the whole `clinical_event_data` table.
@@ -245,7 +245,7 @@ go build -o ~/.local/bin/cbioportal-rewrite-test ./rewrite/cmd/cbioportal-rewrit
 17 15 * * * $HOME/.local/bin/cbioportal-rewrite-test java-v7-to-go parity nightly
 ```
 
-`parity nightly` works in `~/.local/share/cbioportal-go-parity` (`-home`). It
+`parity nightly` works in `~/.local/share/cbioportal-go-parity` (`--home`). It
 checks out `origin/main` (or the ref in `state/ref`, e.g. `local/<branch>`
 from the local clone) into `src/`, runs `parity run` from there, keeps the
 record of nights in `state/` (`PARITY_STATE`), and logs to `logs/<date>.log` (kept 60 days). A lock stops two runs
@@ -287,7 +287,7 @@ also run the whole contract suite against Java to see where a test expects
 something different from Java. The session and configuration tests fail
 there on purpose, because the local Java has no session service.
 
-On 2026-10-04, 1,123 of 1,447 requests were identical. Most of the rest fall
+In one run, 1,123 of 1,447 requests were identical. Most of the rest fall
 into known groups:
 
 | Difference | Why |
