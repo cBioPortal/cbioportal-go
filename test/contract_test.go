@@ -666,6 +666,43 @@ func TestContractBinMethodEnums(t *testing.T) {
 	}
 }
 
+// TestContractBinOptionTypes pins that a bin filter option of the wrong JSON
+// type is Java's malformed-payload 400, and that numeric text is read as a
+// number.
+func TestContractBinOptionTypes(t *testing.T) {
+	requireAPI(t)
+	const badBody = `{"message":"There is an error in the JSON format of the request payload"}`
+	study := `"studyViewFilter":{"studyIds":["study_es_0"]}`
+	clinical := func(options string) string {
+		return `{"attributes":[{"attributeId":"AGE",` + options + `}],` + study + `}`
+	}
+	for _, c := range []struct {
+		path, body string
+		status     int
+	}{
+		{"/api/clinical-data-bin-counts/fetch?dataBinMethod=STATIC", clinical(`"customBins":"20"`), 400},
+		{"/api/clinical-data-bin-counts/fetch?dataBinMethod=STATIC", clinical(`"customBins":[true]`), 400},
+		{"/api/clinical-data-bin-counts/fetch?dataBinMethod=STATIC", clinical(`"customBins":[{"start":10,"end":10},{"start":20}]`), 400},
+		{"/api/clinical-data-bin-counts/fetch?dataBinMethod=STATIC", clinical(`"start":"30","end":"x"`), 400},
+		{"/api/clinical-data-bin-counts/fetch?dataBinMethod=STATIC", clinical(`"end":[1]`), 400},
+		{"/api/clinical-data-bin-counts/fetch?dataBinMethod=STATIC", clinical(`"disableLogScale":"x"`), 400},
+		{"/api/clinical-data-bin-counts/fetch?dataBinMethod=STATIC", clinical(`"binsGeneratorConfig":{"binSize":"x"}`), 400},
+		{"/api/genomic-data-bin-counts/fetch?dataBinMethod=STATIC",
+			`{"genomicDataBinFilters":[{"hugoGeneSymbol":"TP53","profileType":"mutations","customBins":["a"]}],` + study + `}`, 400},
+		{"/api/generic-assay-data-bin-counts/fetch?dataBinMethod=STATIC",
+			`{"genericAssayDataBinFilters":[{"stableId":"x","profileType":"x","end":"x"}],` + study + `}`, 400},
+		{"/api/clinical-data-bin-counts/fetch?dataBinMethod=STATIC", clinical(`"customBins":[20,"40"],"start":"0","disableLogScale":"false"`), 200},
+		{"/api/clinical-data-bin-counts/fetch?dataBinMethod=STATIC", clinical(`"start":""`), 200},
+	} {
+		resp, b := rawDo(t, "POST", c.path, c.body)
+		if resp.StatusCode != c.status {
+			t.Errorf("%s %s: %d %s, want %d", c.path, c.body, resp.StatusCode, b, c.status)
+		} else if c.status == 400 && strings.TrimSpace(string(b)) != badBody {
+			t.Errorf("%s %s: %s, want %s", c.path, c.body, b, badBody)
+		}
+	}
+}
+
 // Mutation and structural variant profiles have no molecular data:
 // MolecularDataServiceImpl answers them as not found.
 func TestContractMolecularDataOfMutationProfile(t *testing.T) {

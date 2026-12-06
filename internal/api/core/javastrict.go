@@ -5,6 +5,8 @@ import (
 	"encoding/json"
 	"strconv"
 	"strings"
+
+	"github.com/cbioportal/cbioportal-go/internal/databin"
 )
 
 // Java's request bodies are read by a Jackson mapper that rejects a property
@@ -20,7 +22,8 @@ type javaClass struct {
 	tolerant bool
 	// props maps each property to the class of its value: "" for a plain
 	// value, "Name" for an object, "[]Name" for a list of them, "[][]Name"
-	// for a list of lists and "=Name" for a value of the enum Name.
+	// for a list of lists, "=Name" for a value of the enum Name, and
+	// "=Decimal", "=Decimals" (a list of them) and "=Boolean" for scalars.
 	props map[string]string
 }
 
@@ -74,16 +77,17 @@ var javaClasses = map[string]javaClass{
 	"AndedPatientTreatmentFilters":  {props: map[string]string{"filters": "[]OredPatientTreatmentFilters"}},
 	"OredPatientTreatmentFilters":   {props: map[string]string{"filters": "[]PatientTreatmentFilter"}},
 	"PatientTreatmentFilter":        {props: map[string]string{"treatment": ""}},
-	"BinsGeneratorConfig":           {props: map[string]string{"binSize": "", "anchorValue": ""}},
+	"BinsGeneratorConfig":           {props: map[string]string{"binSize": "=Decimal", "anchorValue": "=Decimal"}},
 	"ClinicalDataBinFilter": {tolerant: true, props: map[string]string{
+		"disableLogScale": "=Boolean", "customBins": "=Decimals", "start": "=Decimal", "end": "=Decimal",
 		"binMethod": "=BinMethod", "binsGeneratorConfig": "BinsGeneratorConfig",
 	}},
 	"GenomicDataBinFilter": {props: map[string]string{
-		"disableLogScale": "", "customBins": "", "start": "", "end": "", "binMethod": "=BinMethod",
+		"disableLogScale": "=Boolean", "customBins": "=Decimals", "start": "=Decimal", "end": "=Decimal", "binMethod": "=BinMethod",
 		"binsGeneratorConfig": "BinsGeneratorConfig", "hugoGeneSymbol": "", "profileType": "",
 	}},
 	"GenericAssayDataBinFilter": {props: map[string]string{
-		"disableLogScale": "", "customBins": "", "start": "", "end": "", "binMethod": "=BinMethod",
+		"disableLogScale": "=Boolean", "customBins": "=Decimals", "start": "=Decimal", "end": "=Decimal", "binMethod": "=BinMethod",
 		"binsGeneratorConfig": "BinsGeneratorConfig", "stableId": "", "profileType": "",
 	}},
 	"ClinicalDataCountFilter": {props: map[string]string{
@@ -147,6 +151,36 @@ func JavaBinMethod(raw []byte) (name string, ok bool) {
 	return JavaEnumConstant(v, javaEnums["BinMethod"])
 }
 
+// javaDecimal reports whether Jackson reads v as a BigDecimal: null, a JSON
+// number, or a string that is empty (null) or a decimal.
+func javaDecimal(v any) bool {
+	switch x := v.(type) {
+	case nil, json.Number:
+		return true
+	case string:
+		x = strings.TrimSpace(x)
+		if x == "" {
+			return true
+		}
+		_, err := databin.ParseDecimal(x)
+		return err == nil
+	}
+	return false
+}
+
+// javaBoolean reports whether Jackson reads v as a Boolean: null, a boolean,
+// a number, or the string "true" or "false" in any case (or an empty one).
+func javaBoolean(v any) bool {
+	switch x := v.(type) {
+	case nil, bool, json.Number:
+		return true
+	case string:
+		x = strings.ToLower(strings.TrimSpace(x))
+		return x == "" || x == "true" || x == "false"
+	}
+	return false
+}
+
 // javaRequestClasses are the request classes of the column-store study view
 // endpoints (ColumnarStoreStudyViewController), by path.
 var javaRequestClasses = func() map[string]string {
@@ -185,6 +219,22 @@ func javaRejectsBody(raw []byte, class string) bool {
 func unknownIn(v any, spec string) bool {
 	if spec == "" {
 		return false
+	}
+	switch spec {
+	case "=Decimal":
+		return !javaDecimal(v)
+	case "=Decimals":
+		if list, isList := v.([]any); isList {
+			for _, e := range list {
+				if !javaDecimal(e) {
+					return true
+				}
+			}
+			return false
+		}
+		return v != nil
+	case "=Boolean":
+		return !javaBoolean(v)
 	}
 	if enum, ok := strings.CutPrefix(spec, "="); ok {
 		_, valid := JavaEnumConstant(v, javaEnums[enum])

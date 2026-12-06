@@ -22,17 +22,17 @@ them, go answers as Java does.
 Every fix and every added parameter is listed here, most with a test that
 keeps it working.
 
-**Summary.** The page has 119 entries:
+**Summary.** The page has 120 entries:
 
 | What go does | Entries | Meaning |
 |---|---|---|
-| Copied | 64 | go does the same thing as Java, on purpose. |
+| Copied | 65 | go does the same thing as Java, on purpose. |
 | Fixed in go | 43 | Java gives an error or wrong data, or ignores a paging or sorting parameter, and go gives the right answer. |
 | Added in go | 1 | go accepts a parameter that Java's endpoint does not have, so Java ignores it. Without the parameter, go answers as Java does. |
 | Can't match | 10 | Java gives a random or changing answer, so go cannot give the same one. |
 | Does not apply | 1 | The quirk has no counterpart in go. |
 
-A test checks 62 of the 64 copied entries. The two without a test are the
+A test checks 63 of the 65 copied entries. The two without a test are the
 mutation's genome build, which comes from production's data, and the
 marker a failed study export writes, which would need an export that fails.
 
@@ -281,6 +281,7 @@ asks every crawler to stay away and the sitemaps answer 404, whatever
 | `clinical-data-counts` and `clinical-data-bin-counts` fail with a 500 ("SQL exception") when none of the requested attributes exists in the selected studies. With at least one existing attribute, the unknown ones are left out. | ClickhouseClinicalDataMapper (an empty attribute list in the query) | Fixed in go. go answers 200 with an empty list. | TestContractClinicalCountsOnlyUnknownAttributes |
 | The study view endpoints answer 400 ("There is an error in the JSON format of the request payload") when the body has a property that its Java class does not have. Most classes are strict: the request root (`clinical-data-counts`, the bin counts, `genomic-data-counts`, `generic-assay-data-counts`), a clinical, genomic, generic assay or custom data filter, a filter value, a sample identifier, a gene filter, a structural variant filter and its gene queries, the treatment filters, a bin filter for genes or assay entities and the bins generator config. A few classes ignore unknown properties: the study view filter itself, the alteration filter, a gene filter query, the mutation data filter and the clinical data bin filter. Only the column-store endpoints under `/api/` are strict, not the `/api/legacy/` ones. | Spring's Jackson mapper; `@JsonIgnoreProperties(ignoreUnknown = true)` on the tolerant classes | Copied. | TestContractStudyViewUnknownProperties |
 | The bin counts endpoints (`clinical-data-bin-counts`, `genomic-data-bin-counts`, `generic-assay-data-bin-counts`) answer 400 for a `dataBinMethod` that is not exactly `STATIC` or `DYNAMIC`: "Request parameter type mismatch: java.lang.IllegalArgumentException: No enum constant org.cbioportal.legacy.web.parameter.DataBinMethod.static". The parameter is checked before the body. A `binMethod` in a bin filter must be one of `MEDIAN`, `QUARTILE`, `CUSTOM` or `GENERATE`, with the same case (spaces around it are ignored, and a whole number reads as the position in that list), or the answer is the 400 "There is an error in the JSON format of the request payload". | Spring's enum conversion; Jackson's enum reader (`DataBinMethod`, `DataBinFilter.BinMethod`) | Copied. | TestContractBinMethodEnums |
+| A bin filter with a value of the wrong type is a 400 with the message "There is an error in the JSON format of the request payload": `customBins` that is not a list of numbers (`"20"`, `[true]`, objects), a `start`, `end`, `binSize` or `anchorValue` that is not a number or numeric text (`"x"`, `true`, a list), or a `disableLogScale` that is not a boolean. Numeric text such as `"30"` and an empty text read as a number or as absent, as Jackson reads them. This holds for the three bin counts endpoints. | Jackson's BigDecimal and Boolean readers (`DataBinFilter`, `BinsGeneratorConfig`) | Copied. | TestContractBinOptionTypes |
 | `clinical-data-bin-counts` gives too large an NA count when the filtered samples have no value for an attribute that several selected studies define. Java adds an NA count for each of those studies and then sums them, so the NA count is the number of samples times the number of studies. | GetClinicalDataCountsUseCase (`addClinicalDataCountsForMissingAttributes`) | Fixed in go. go counts each sample once. | known.go |
 | `clinical-data-enrichments` describes an attribute that several studies define with one study's metadata: the study imported last (the highest internal study id). Java keeps the last of `clinical_attribute_meta`'s rows, which are sorted by attribute, then internal study id. | FetchClinicalDataEnrichmentsUseCase | Copied. | TestContractClinicalDataEnrichmentsAttributeStudy |
 | `genomic-data-bin-counts` with two profiles puts every gene in the first filter's profile type and adds one NA bin. | GetGenomicDataBinCountsUseCase; www | Fixed in go. go puts each gene in its own profile. | corpus `genomic-data-bin-counts-two-profiles` |
