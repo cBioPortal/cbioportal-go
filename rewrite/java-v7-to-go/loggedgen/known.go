@@ -60,6 +60,8 @@ var (
 	isDataBinCounts                  = pathIs(`^/api/(legacy/)?(genomic|generic-assay)-data-bin-counts/fetch$`)
 	isAltEnrichments                 = pathIs(`^/api/(legacy/)?alteration-enrichments/fetch$`)
 	isAlterationGeneTable            = pathIs(`^/api/(legacy/)?(mutated|cna|structuralvariant)-genes/fetch$`)
+	isCategoricalEnrichments         = pathIs(`^/api/(legacy/)?generic-assay-categorical-enrichments/fetch$`)
+	isClinicalEnrichments            = pathIs(`^/api/(legacy/)?clinical-data-enrichments/fetch$`)
 	isEntityClinical                 = pathIs(`^/api/studies/[^/]+/(patients|samples)/[^/]+/clinical-data$`)
 	isClinicalEvents                 = pathIs(`^/api/studies/[^/]+/(patients/[^/]+/)?clinical-events$`)
 	isLegacyPost                     = pathIs(`^/api/legacy/`)
@@ -137,6 +139,18 @@ func patientCount(body string) int {
 		seen[p.PatientID] = true
 	}
 	return len(seen)
+}
+
+// alterationGroupCount is the number of groups an alteration-enrichments
+// request compares.
+func alterationGroupCount(body string) int {
+	var f struct {
+		Groups []json.RawMessage `json:"molecularProfileCasesGroupFilter"`
+	}
+	if json.Unmarshal([]byte(body), &f) != nil {
+		return 0
+	}
+	return len(f.Groups)
 }
 
 // studyCount is the number of distinct study ids in a body's studyIds.
@@ -608,6 +622,16 @@ var expectations = []expectation{
 		comment: "Java's t-test and ANOVA subtract nearly equal sums, so the order its values are added in moves the 9th digit of a p-value; go adds them in another order",
 	},
 	{
+		match:   func(m, p string, q url.Values, b string) bool { return m == "POST" && isCategoricalEnrichments(p) },
+		options: "reltol=pValue:1e-6,qValue:1e-6",
+		comment: "Java's chi-square test and go's add the same terms in another order, which moves the last digits of a p-value and of the q-values computed from it",
+	},
+	{
+		match:   func(m, p string, q url.Values, b string) bool { return m == "POST" && isClinicalEnrichments(p) },
+		options: "reltol=pValue:1e-6,score:1e-6",
+		comment: "Java's chi-square and Kruskal-Wallis tests and go's add the same terms in another order, which moves the last digits of a p-value and of a score",
+	},
+	{
 		match: func(m, p string, q url.Values, b string) bool {
 			return m == "POST" && isLegacyPost(p) && filtersMissingAttribute(b)
 		},
@@ -627,9 +651,16 @@ var expectations = []expectation{
 	},
 	{
 		match: func(m, p string, q url.Values, b string) bool {
+			return m == "POST" && isAltEnrichments(p) && alterationGroupCount(b) >= 3
+		},
+		options: "reltol=pValue:1e-6 " + alterationEnrichmentsKnown,
+		comment: "with three or more groups Java's chi-square test and go's add the same terms in another order, which moves the last digits of a p-value",
+	},
+	{
+		match: func(m, p string, q url.Values, b string) bool {
 			return m == "POST" && isAltEnrichments(p)
 		},
-		options: `known="Java's AlterationEnrichmentUtil gives a group with no altered sample the whole group's profiled count, also for samples whose gene panel lacks the gene (as with MSK-IMPACT's several panels in one profile); go counts the samples profiled for the gene, and gives p = 1 where fewer than two groups are profiled for it, where Java gives 0 (Fixed in go; docs/rewrite/java-quirks.md)"`,
+		options: alterationEnrichmentsKnown,
 	},
 	{
 		match: func(m, p string, q url.Values, b string) bool {
@@ -697,7 +728,7 @@ var expectations = []expectation{
 		match: func(m, p string, q url.Values, b string) bool {
 			return m == "POST" && isColumnStoreClinicalEnrichments(p)
 		},
-		options: `known-if-mixed-level="for a categorical attribute some of the groups' studies store per patient and others per sample, Java's ` +
+		options: `reltol=pValue:1e-6,score:1e-6 known-if-mixed-level="for a categorical attribute some of the groups' studies store per patient and others per sample, Java's ` +
 			`ClickhouseClinicalDataMapper joins every value row to all samples of its patient, so a patient's sample values count once for each of ` +
 			`the patient's samples in the group; go counts each sample's value once, as Java's /api/clinical-data-enrichments/fetch does ` +
 			`(Fixed in go; docs/rewrite/java-quirks.md)"`,
@@ -761,6 +792,9 @@ func expectUnslashed(method, path, rawQuery, body string, slashed bool) (options
 	}
 	return "", ""
 }
+
+// alterationEnrichmentsKnown is the expectation of the alteration enrichments.
+const alterationEnrichmentsKnown = `known="Java's AlterationEnrichmentUtil gives a group with no altered sample the whole group's profiled count, also for samples whose gene panel lacks the gene (as with MSK-IMPACT's several panels in one profile); go counts the samples profiled for the gene, and gives p = 1 where fewer than two groups are profiled for it, where Java gives 0 (Fixed in go; docs/rewrite/java-quirks.md)"`
 
 // expectationOptions are the header options expect sets; annotate replaces
 // them.
