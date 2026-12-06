@@ -268,6 +268,18 @@ func TestContractGenePanelsFetchPost(t *testing.T) {
 	}
 }
 
+// Java reads the asked samples as a set, so a sample asked twice gets one row.
+func TestContractGenePanelDataDuplicateIdentifiers(t *testing.T) {
+	requireAPI(t)
+	id := map[string]any{"sampleId": "TCGA-A1-A0SB-01", "molecularProfileId": "study_es_0_mutations"}
+	var d []map[string]any
+	post(t, "/api/gene-panel-data/fetch", map[string]any{"sampleMolecularIdentifiers": []any{id, id}}, &d)
+	wantEq(t, len(d), 1)
+	post(t, "/api/molecular-profiles/study_es_0_mutations/gene-panel-data/fetch",
+		map[string]any{"sampleIds": []string{"TCGA-A1-A0SB-01", "TCGA-A1-A0SB-01"}}, &d)
+	wantEq(t, len(d), 1)
+}
+
 // Profiled = member of the profile (sample_profile), as in Java: for
 // study_es_0_mutations that is the 31 samples of its _sequenced list.
 func TestContractGenePanelDataProfiledMembership(t *testing.T) {

@@ -22,17 +22,17 @@ them, go answers as Java does.
 Every fix and every added parameter is listed here, most with a test that
 keeps it working.
 
-**Summary.** The page has 136 entries:
+**Summary.** The page has 137 entries:
 
 | What go does | Entries | Meaning |
 |---|---|---|
-| Copied | 75 | go does the same thing as Java, on purpose. |
+| Copied | 76 | go does the same thing as Java, on purpose. |
 | Fixed in go | 49 | Java gives an error or wrong data, or ignores a paging or sorting parameter, and go gives the right answer. |
 | Added in go | 1 | go accepts a parameter that Java's endpoint does not have, so Java ignores it. Without the parameter, go answers as Java does. |
 | Can't match | 10 | Java gives a random or changing answer, so go cannot give the same one. |
 | Does not apply | 1 | The quirk has no counterpart in go. |
 
-A test checks 73 of the 75 copied entries. The two without a test are the
+A test checks 74 of the 76 copied entries. The two without a test are the
 mutation's genome build, which comes from production's data, and the
 marker a failed study export writes, which would need an export that fails.
 
@@ -240,6 +240,7 @@ asks every crawler to stay away and the sitemaps answer 404, whatever
 | A sample keyword search with `sortBy` fails with a 500 unless `projection=ID`. The query writes two `ORDER BY` clauses, one for `sortBy` and one for the keyword match, which is a SQL error. | ClickhouseSampleMapper.xml, `sortAndLimit` | Fixed in go. go answers with the matches, the best matches first and then in the order of `sortBy`. | TestContractSamplesKeywordSortByFullProjection |
 | `clinical-events-meta` and `survival-data` fail with a 500 when they name more than one patient. A database query calls the method `SqlUtils.combineStudyAndPatientIds`, which does not exist. | ClinicalEventMapper; www and fixtures | Fixed in go. go answers with the data. | corpus `clinical-events-meta`, `survival-data*`; TestContractClinicalEventsMetaRequests, TestContractSurvivalFromEvents |
 | `treatments/patient` and `treatments/sample`, asked for studies or samples without treatment data, return the treatments of every study in the portal. For acbc_mskcc_2015 that is 1,445 rows. | TreatmentServiceImpl filters every sample out; TreatmentMapper builds no WHERE for empty lists | Fixed in go. go returns an empty list. | known.go |
+| Gene panel data lists a sample once, however often the request names it, for `sampleMolecularIdentifiers` on `gene-panel-data/fetch` and for `sampleIds` on the per-profile fetch. | GenePanelDataMapper (the ids go into a SQL `IN` list) | Copied. | TestContractGenePanelDataDuplicateIdentifiers |
 | `treatments/patient` groups the samples of the treated patients by patient id alone. When two of the asked studies share a patient id, such as lung_msk_pdx and lung_pdx_msk_2021, a treatment of the patient in one study also lists the patient's samples in the other, and the patient is counted once. | TreatmentServiceImpl.getAllPatientTreatmentRows (`samplesByPatient`) | Fixed in go. go matches patients and samples by study and patient id. | TestLiveTreatmentsPatientSharedPatientID, known.go |
 | Alteration enrichments give a group in which no sample has a gene altered the profiled count of the whole group. Samples whose gene panel lacks the gene count as profiled, so the p-value compares against samples that were never tested for it. For example, MSK-IMPACT samples count as profiled for genes off the panel when compared with whole-exome samples. | AlterationEnrichmentUtil.createAlterationEnrichments | Fixed in go. go counts, for every group and gene, the samples profiled for the gene. | TestContractAlterationEnrichmentsProfiledPerGene, TestEnrichmentPValueChiSquare, known.go |
 | The clinical table without `pageSize` returns no samples, though the `total-count` header has the full count. The default page size 0 is meant to mean no paging, but the list is cut at offset plus page size, which is 0. | ClinicalDataServiceImpl, PaginationCalculator.lastIndex | Fixed in go. go returns every sample. | TestContractClinicalTableWithoutPageSize, known.go |

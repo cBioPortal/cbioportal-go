@@ -397,8 +397,13 @@ func (s Server) genePanelDataFetch(w http.ResponseWriter, r *http.Request) {
 	var reqs []gpReq
 	switch {
 	case len(f.SampleMolecularIdentifiers) > 0:
+		seen := map[gpReq]bool{}
 		for _, id := range f.SampleMolecularIdentifiers {
-			reqs = append(reqs, gpReq{profileID: id.MolecularProfileID, sampleID: id.SampleID})
+			req := gpReq{profileID: id.MolecularProfileID, sampleID: id.SampleID}
+			if !seen[req] {
+				seen[req] = true
+				reqs = append(reqs, req)
+			}
 		}
 	case len(f.MolecularProfileIDs) > 0:
 		profs, err := s.ResolvePanelProfiles(f.MolecularProfileIDs)
@@ -447,7 +452,13 @@ func (s Server) genePanelDataProfileFetch(w http.ResponseWriter, r *http.Request
 	var samples []string
 	switch {
 	case len(f.SampleIDs) > 0:
-		samples = f.SampleIDs
+		seen := map[string]bool{}
+		for _, id := range f.SampleIDs {
+			if !seen[id] {
+				seen[id] = true
+				samples = append(samples, id)
+			}
+		}
 	case f.SampleListID != "":
 		type sr struct {
 			SampleID string `json:"sampleId"`
