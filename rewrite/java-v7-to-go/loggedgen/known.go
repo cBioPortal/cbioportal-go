@@ -260,6 +260,14 @@ func (v *filterValue) UnmarshalJSON(b []byte) error {
 // neither start nor end: bins that cover every number. Java's mapper reads
 // that range as no filter, so NA passes too, or, with NA also selected, the
 // filter as categorical, so only NA passes.
+//
+// Java also keeps its "has a numerical bin" flag from one filter of a list
+// to the next. In a list of genomic or generic assay data filters, every
+// filter after one with a numerical bin therefore gets an empty range too,
+// even when all its values are categorical, and a filter of only NA then
+// passes every sample with data. For clinical filters that empty range is
+// harmless, since such a filter takes the categorical branch, so only the
+// merged bins count there.
 func mergesToWholeRange(body string) bool {
 	f := studyViewFilterOf(body)
 	for _, key := range []string{"clinicalDataFilters", "genomicDataFilters", "genericAssayDataFilters"} {
@@ -272,6 +280,8 @@ func mergesToWholeRange(body string) bool {
 		if !validDataFilters(filters) {
 			continue
 		}
+		carriesFlag := key != "clinicalDataFilters"
+		sawNumerical := false
 		for _, flt := range filters {
 			var start, end *big.Rat
 			var merged [][2]*big.Rat
@@ -291,9 +301,10 @@ func mergesToWholeRange(body string) bool {
 					start, end = v.Start, v.End
 				}
 			}
-			if numerical {
+			if numerical || (carriesFlag && sawNumerical) {
 				merged = append(merged, [2]*big.Rat{start, end})
 			}
+			sawNumerical = sawNumerical || numerical
 			for _, r := range merged {
 				if r[0] == nil && r[1] == nil {
 					return true
@@ -422,7 +433,7 @@ var expectations = []expectation{
 		match: func(m, p string, q url.Values, b string) bool {
 			return m == "POST" && !isLegacyPost(p) && mergesToWholeRange(b)
 		},
-		options: `known="Java's DataFilterUtil.mergeDataFilters joins bins that cover every number into one range without start or end, which its mapper reads as no filter, so samples without a number (NA) pass too, or with NA also selected as a categorical filter, so only NA passes; go keeps the samples whose value is in a selected bin, and NA when selected (Fixed in go; docs/rewrite/java-quirks.md)"`,
+		options: `known="Java's DataFilterUtil.mergeDataFilters joins bins that cover every number into one range without start or end, which its mapper reads as no filter, so samples without a number (NA) pass too, or with NA also selected as a categorical filter, so only NA passes (and in a list of genomic or generic assay data filters, a filter after one with a numerical bin also gets an empty range, so a filter of only NA passes every sample with data); go keeps the samples whose value is in a selected bin, and NA when selected (Fixed in go; docs/rewrite/java-quirks.md)"`,
 	},
 	{
 		match: func(m, p string, q url.Values, b string) bool {
