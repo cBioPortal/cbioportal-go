@@ -15,21 +15,6 @@ func (s Server) routeMisc(mux *http.ServeMux) {
 
 // ---------- Clinical attributes (per study) ----------
 
-func toClinicalAttribute(r ClinAttrRow) ClinicalAttribute {
-	dt := r.Datatype
-	if dt == "" {
-		dt = "STRING"
-	}
-	pr := r.Priority
-	if pr == "" {
-		pr = "1"
-	}
-	return ClinicalAttribute{
-		ClinicalAttributeID: r.ClinicalAttributeID, DisplayName: r.DisplayName, Description: r.Description,
-		Datatype: dt, PatientAttribute: r.PatientFlag != 0, Priority: pr, StudyID: r.StudyID,
-	}
-}
-
 const clinAttrSelect = "SELECT study_id AS studyId, clinical_attribute_id AS clinicalAttributeId, " +
 	"display_name AS displayName, description, datatype, priority, patient_attribute AS patientFlag " +
 	"FROM clinical_attribute_meta"
@@ -43,7 +28,7 @@ func (s Server) studyClinicalAttributes(w http.ResponseWriter, r *http.Request) 
 	}
 	out := make([]ClinicalAttribute, len(rows))
 	for i, r := range rows {
-		out[i] = toClinicalAttribute(r)
+		out[i] = r.toAttribute()
 	}
 	core.WriteJSON(w, out)
 }
@@ -59,5 +44,5 @@ func (s Server) studyClinicalAttribute(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "clinical attribute not found", http.StatusNotFound)
 		return
 	}
-	core.WriteJSON(w, toClinicalAttribute(rows[0]))
+	core.WriteJSON(w, rows[0].toAttribute())
 }

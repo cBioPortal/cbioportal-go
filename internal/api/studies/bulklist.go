@@ -367,7 +367,7 @@ func (s Server) allClinicalAttributes(w http.ResponseWriter, r *http.Request) {
 	}
 	out := make([]ClinicalAttribute, len(rows))
 	for i, r := range rows {
-		out[i] = toClinicalAttribute(r)
+		out[i] = r.toAttribute()
 	}
 	core.WriteJSON(w, out)
 }
