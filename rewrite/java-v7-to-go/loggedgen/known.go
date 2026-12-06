@@ -23,7 +23,26 @@ import (
 type expectation struct {
 	match   func(method, path string, query url.Values, body string) bool
 	options string
-	comment string
+	// optionsFor, when set, builds the options from the query instead.
+	optionsFor func(query url.Values) string
+	comment    string
+}
+
+var plainName = regexp.MustCompile(`^[A-Za-z0-9_.-]+$`)
+
+// sortValuesOptions is the expectation of a page that Java orders by one
+// value only, so that the elements tied on it fill the page in no set order:
+// A and B must hold the same sort values. spec is the sortvalues option, with
+// %s standing for the sortBy parameter; a sortBy the option cannot carry
+// falls back to known=.
+func sortValuesOptions(spec, reason string) func(url.Values) string {
+	return func(q url.Values) string {
+		sortBy := q.Get("sortBy")
+		if !plainName.MatchString(sortBy) {
+			return `known="` + reason + `"`
+		}
+		return "sortvalues=" + strings.ReplaceAll(spec, "%s", sortBy) + ` known-if-same-sort-values="` + reason + `; the sort values are the same"`
+	}
 }
 
 func pathIs(re string) func(string) bool {
@@ -571,7 +590,7 @@ var expectations = []expectation{
 		match: func(m, p string, q url.Values, b string) bool {
 			return isClinicalTable(p) && q.Get("sortBy") != "" && q.Has("pageSize")
 		},
-		options: `known="Java orders by the sort value only; which of the tied samples fill the page is unspecified"`,
+		optionsFor: sortValuesOptions("value:clinicalAttributeId=%s", "Java orders by the sort value only; which of the tied samples fill the page is unspecified"),
 	},
 	{
 		match: func(m, p string, q url.Values, b string) bool {
@@ -595,7 +614,7 @@ var expectations = []expectation{
 		match: func(m, p string, q url.Values, b string) bool {
 			return m == "GET" && isClinicalEvents(p) && paged(q) && q.Get("sortBy") != ""
 		},
-		options: `known="Java orders by the sort value only; which of the events that tie at a page boundary fall on the page is unspecified"`,
+		optionsFor: sortValuesOptions("%s", "Java orders by the sort value only; which of the events that tie at a page boundary fall on the page is unspecified"),
 	},
 	{
 		match: func(m, p string, q url.Values, b string) bool {
@@ -606,7 +625,7 @@ var expectations = []expectation{
 		match: func(m, p string, q url.Values, b string) bool {
 			return isListMutations(p) && paged(q) && q.Get("sortBy") == "entrezGeneId"
 		},
-		options: `known="Java orders a profile's mutations by the gene only; which of a gene's mutations at a page boundary fall on the page is unspecified"`,
+		optionsFor: sortValuesOptions("entrezGeneId", "Java orders a profile's mutations by the gene only; which of a gene's mutations at a page boundary fall on the page is unspecified"),
 	},
 	{
 		match: func(m, p string, q url.Values, b string) bool {
@@ -812,10 +831,14 @@ func expectUnslashed(method, path, rawQuery, body string, slashed bool) (options
 	q, _ := url.ParseQuery(rawQuery)
 	for _, e := range expectations {
 		if e.match(method, path, q, body) {
-			if intercepted {
-				return strings.TrimSpace(e.options + " " + unknownIntercepted), e.comment
+			opts := e.options
+			if e.optionsFor != nil {
+				opts = e.optionsFor(q)
 			}
-			return e.options, e.comment
+			if intercepted {
+				return strings.TrimSpace(opts + " " + unknownIntercepted), e.comment
+			}
+			return opts, e.comment
 		}
 	}
 	if intercepted {

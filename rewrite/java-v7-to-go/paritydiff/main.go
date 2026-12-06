@@ -474,12 +474,20 @@ func compareResponses(rq request, ra, rb response, opts compareOptions) result {
 		res.Outcome, res.Known = known, rq.Opts.KnownIfASubset
 	case rq.Opts.KnownIfBSubset != "" && d.bInA():
 		res.Outcome, res.Known = known, rq.Opts.KnownIfBSubset
+	case rq.Opts.KnownIfSameSortValues != "" && hasSameSortValues(ja, jb, rq.Opts.SortValues):
+		res.Outcome, res.Known = known, rq.Opts.KnownIfSameSortValues
 	case rq.Opts.KnownIfNAMultiple != "" && naMultipleOnly(ja, jb, opts):
 		res.Outcome, res.Known = known, rq.Opts.KnownIfNAMultiple
 	default:
 		res.Outcome = differs
 	}
 	return res
+}
+
+// hasSameSortValues is sameSortValues for the sortvalues option.
+func hasSameSortValues(a, b any, option string) bool {
+	spec, ok := parseSortValues(option)
+	return ok && a != nil && b != nil && sameSortValues(a, b, spec)
 }
 
 // emptyArray reports whether a body is an empty JSON array.

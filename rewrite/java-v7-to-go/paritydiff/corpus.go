@@ -53,6 +53,13 @@ type requestOptions struct {
 	// different levels (patient in some, sample in others): the elements of
 	// every other attribute are the same.
 	KnownIfMixedLevel string
+	// SortValues names the field a list is sorted by (sortvalues=KEY or
+	// sortvalues=KEY:WHEREKEY=WHEREVALUE), and KnownIfSameSortValues is the
+	// reason of a difference accepted only when A and B hold the same values
+	// of that field: they then differ only in which of the elements that tie
+	// on it fill the page.
+	SortValues            string
+	KnownIfSameSortValues string
 }
 
 // parseCorpus reads the corpus format:
@@ -72,6 +79,9 @@ type requestOptions struct {
 // (a difference accepted when B answers 200 with an empty body),
 // known-if-b-fails="reason"
 // (a status difference accepted when A succeeds and B fails),
+// sortvalues=KEY[:WHEREKEY=WHEREVALUE] with known-if-same-sort-values="reason"
+// (a difference accepted when both answers hold the same values of the sort
+// field),
 // known-if-a-subset="reason" (a difference accepted when every element of
 // A's array is in B's, which has more) and known-if-b-subset="reason" (the
 // same with A and B swapped).
@@ -155,7 +165,8 @@ func parseHeader(h string) (request, error) {
 	quoted := map[string]*string{`known="`: &req.Opts.Known, `known-if-empty="`: &req.Opts.KnownIfEmpty,
 		`known-if-b-fails="`: &req.Opts.KnownIfBFails, `known-if-b-empty="`: &req.Opts.KnownIfBEmpty,
 		`known-if-a-subset="`: &req.Opts.KnownIfASubset, `known-if-b-subset="`: &req.Opts.KnownIfBSubset,
-		`known-if-na-multiple="`: &req.Opts.KnownIfNAMultiple, `known-if-mixed-level="`: &req.Opts.KnownIfMixedLevel}
+		`known-if-na-multiple="`: &req.Opts.KnownIfNAMultiple, `known-if-mixed-level="`: &req.Opts.KnownIfMixedLevel,
+		`known-if-same-sort-values="`: &req.Opts.KnownIfSameSortValues}
 	for rest != "" {
 		var tok string
 		if prefix, _, ok := strings.Cut(rest, `"`); ok {
@@ -181,6 +192,11 @@ func parseHeader(h string) (request, error) {
 			req.Opts.StatusOnly = true
 		case strings.HasPrefix(tok, "unordered="):
 			req.Opts.UnorderedKeys = append(req.Opts.UnorderedKeys, strings.Split(tok[len("unordered="):], ",")...)
+		case strings.HasPrefix(tok, "sortvalues="):
+			if _, ok := parseSortValues(tok[len("sortvalues="):]); !ok {
+				return req, fmt.Errorf("%s: bad option %q", name, tok)
+			}
+			req.Opts.SortValues = tok[len("sortvalues="):]
 		case strings.HasPrefix(tok, "ties="):
 			req.Opts.Ties = append(req.Opts.Ties, strings.Split(tok[len("ties="):], ",")...)
 		case strings.HasPrefix(tok, "reltol="):

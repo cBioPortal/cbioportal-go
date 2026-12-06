@@ -337,6 +337,54 @@ func TestKnownIfSubset(t *testing.T) {
 	}
 }
 
+func TestKnownIfSameSortValues(t *testing.T) {
+	table := func(rows ...string) string {
+		return `{"byUniqueSampleKey":{` + strings.Join(rows, ",") + `}}`
+	}
+	row := func(key, sample, value string) string {
+		return `"` + key + `":[{"sampleId":"` + sample + `","clinicalAttributeId":"AGE","value":"` + value + `"},` +
+			`{"sampleId":"` + sample + `","clinicalAttributeId":"SEX","value":"F"}]`
+	}
+	for _, c := range []struct {
+		name       string
+		opts       requestOptions
+		a, b, want string
+	}{
+		{"tied samples swapped at the boundary", requestOptions{SortValues: "value:clinicalAttributeId=AGE"},
+			table(row("k1", "s1", "5"), row("k2", "s2", "7")), table(row("k1", "s1", "5"), row("k3", "s3", "7")), known},
+		{"other sort value", requestOptions{SortValues: "value:clinicalAttributeId=AGE"},
+			table(row("k1", "s1", "5"), row("k2", "s2", "7")), table(row("k1", "s1", "5"), row("k3", "s3", "8")), differs},
+		{"fewer rows", requestOptions{SortValues: "value:clinicalAttributeId=AGE"},
+			table(row("k1", "s1", "5"), row("k2", "s2", "7")), table(row("k1", "s1", "5")), differs},
+		{"ignores the other attribute", requestOptions{SortValues: "value:clinicalAttributeId=SEX"},
+			table(row("k1", "s1", "5")), table(row("k1", "s1", "6")), known},
+		{"array in order", requestOptions{SortValues: "day"},
+			`[{"day":1,"id":"a"},{"day":2,"id":"b"}]`, `[{"day":1,"id":"c"},{"day":2,"id":"d"}]`, known},
+		{"array in another order", requestOptions{SortValues: "day"},
+			`[{"day":1,"id":"a"},{"day":2,"id":"b"}]`, `[{"day":2,"id":"b"},{"day":1,"id":"a"}]`, differs},
+		{"no value anywhere", requestOptions{SortValues: "day"},
+			`[{"id":"a"}]`, `[{"id":"b"}]`, differs},
+		{"option without a reason", requestOptions{},
+			`[{"day":1,"id":"a"}]`, `[{"day":1,"id":"b"}]`, differs},
+	} {
+		if c.opts.SortValues != "" && c.name != "option without a reason" {
+			c.opts.KnownIfSameSortValues = "x"
+		}
+		rq := request{Name: c.name, Opts: c.opts}
+		ra, rb := response{Status: 200, Body: []byte(c.a)}, response{Status: 200, Body: []byte(c.b)}
+		if r := compareResponses(rq, ra, rb, defaultOptions()); r.Outcome != c.want {
+			t.Errorf("%s: %s %q, want %s", c.name, r.Outcome, r.Diffs, c.want)
+		}
+	}
+	rq, err := parseHeader(`r sortvalues=value:clinicalAttributeId=AGE known-if-same-sort-values="ties"`)
+	if err != nil || rq.Opts.SortValues != "value:clinicalAttributeId=AGE" || rq.Opts.KnownIfSameSortValues != "ties" {
+		t.Errorf("parseHeader: %+v, %v", rq.Opts, err)
+	}
+	if _, err := parseHeader("r sortvalues=:x=y"); err == nil {
+		t.Error("an empty key must be refused")
+	}
+}
+
 func TestTransientGatewayStatuses(t *testing.T) {
 	for _, c := range []struct {
 		a, b int
