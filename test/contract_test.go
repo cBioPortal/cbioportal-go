@@ -563,6 +563,33 @@ func TestContractLegacyClinicalDataCounts(t *testing.T) {
 	wantEq(t, counts("OS_STATUS")["OS_STATUS"], `[{"value":"0:LIVING","count":1},{"value":"NA","count":2}]`)
 }
 
+// TestContractClinicalCountsOnlyUnknownAttributes pins that clinical data
+// counts and bin counts for attributes none of the studies has answer 200
+// with an empty list. Java fails with a 500; with one known attribute it
+// leaves the unknown ones out, as go does.
+func TestContractClinicalCountsOnlyUnknownAttributes(t *testing.T) {
+	requireAPI(t)
+	filter := map[string]any{"studyIds": []string{"study_es_0"}}
+	attrs := func(ids ...string) []map[string]string {
+		var as []map[string]string
+		for _, id := range ids {
+			as = append(as, map[string]string{"attributeId": id})
+		}
+		return as
+	}
+	for _, path := range []string{
+		"/api/clinical-data-counts/fetch",
+		"/api/clinical-data-bin-counts/fetch?dataBinMethod=STATIC",
+		"/api/clinical-data-bin-counts/fetch?dataBinMethod=DYNAMIC",
+	} {
+		body, _ := json.Marshal(map[string]any{"attributes": attrs("NO_SUCH", "NO_SUCH_EITHER"), "studyViewFilter": filter})
+		resp, b := rawDo(t, "POST", path, string(body))
+		if resp.StatusCode != http.StatusOK || strings.TrimSpace(string(b)) != "[]" {
+			t.Errorf("%s: %d %s, want 200 []", path, resp.StatusCode, b)
+		}
+	}
+}
+
 // Mutation and structural variant profiles have no molecular data:
 // MolecularDataServiceImpl answers them as not found.
 func TestContractMolecularDataOfMutationProfile(t *testing.T) {

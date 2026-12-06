@@ -22,12 +22,12 @@ them, go answers as Java does.
 Every fix and every added parameter is listed here, most with a test that
 keeps it working.
 
-**Summary.** The page has 116 entries:
+**Summary.** The page has 117 entries:
 
 | What go does | Entries | Meaning |
 |---|---|---|
 | Copied | 62 | go does the same thing as Java, on purpose. |
-| Fixed in go | 42 | Java gives an error or wrong data, or ignores a paging or sorting parameter, and go gives the right answer. |
+| Fixed in go | 43 | Java gives an error or wrong data, or ignores a paging or sorting parameter, and go gives the right answer. |
 | Added in go | 1 | go accepts a parameter that Java's endpoint does not have, so Java ignores it. Without the parameter, go answers as Java does. |
 | Can't match | 10 | Java gives a random or changing answer, so go cannot give the same one. |
 | Does not apply | 1 | The quirk has no counterpart in go. |
@@ -85,7 +85,7 @@ A few more terms used below:
 
 ## What go fixes
 
-This table collects all 42 fixes in one place (the two trailing-slash
+This table collects all 43 fixes in one place (the two trailing-slash
 entries share a row). It shows what a client gets
 from go that it would not get from Java. Most fixes are in the API. The
 last four are in the importer: go keeps data that Java throws away or
@@ -129,6 +129,7 @@ refuses, or stores less where Java stores empty rows.
 | `variant-counts` for a mutation profile | Java also lists outdated counts: the importer adds a profile's counts each time it computes them and never removes the earlier ones. | go counts the profile's current mutations, so it gives one row per gene and keyword. |
 | `clinical-data-bin-counts` where the filtered samples have no value for an attribute | Java counts each sample as NA once for every selected study that defines the attribute, so there can be more NA samples than samples. | go counts each sample once. |
 | Clinical data counts and bins for an attribute that some selected studies store per patient and others per sample | Java counts every sample of the selected patients, also samples outside the selection. | go counts only the selected samples. |
+| `clinical-data-counts` and `clinical-data-bin-counts` that ask only for attributes none of the selected studies has | Java fails with a 500 ("SQL exception"). | go answers with an empty list. |
 | Clinical data enrichments (`/api/not-ready-yet/clinical-data-enrichments/fetch`) for a categorical attribute that some of the groups' studies store per patient and others per sample | Java matches every value to its patient and then to each of the patient's samples in the group, so a sample's value counts once for every sample its patient has there. A patient with two samples counts twice, which inflates the score and the p-value. | go counts each sample's value once, as Java's older `/api/clinical-data-enrichments/fetch` does. |
 | Import: `clinical_data_derived` | Java stores a row for every attribute and case, even empty ones. | go stores only real values. The API answers the same. |
 | Import: timeline rows | Java drops rows for patients not in the study, and rows with more fields than the header. | go keeps them. |
@@ -277,6 +278,7 @@ asks every crawler to stay away and the sitemaps answer 404, whatever
 | Clinical enrichments decide whether a value is a number with Java's `NumberUtils.isCreatable`. A whole number with a leading zero counts only if it is a valid octal number: `07` counts, `08` does not. | ClinicalDataEnrichmentUtil | Copied. | TestDecimalCreatable |
 | `clinical-data-counts` and `clinical-data-bin-counts` count an attribute that some selected studies store per patient and others per sample (a conflicting attribute) over every sample of the selected patients. Samples outside the selection are counted too, and the NA count shrinks by as many. | ClickhouseClinicalDataMapper (`getClinicalDataCountsQueryByStudyViewFilter`, isConflicting: filtered by patient, joined to all of the patient's samples); reported as [cBioPortal/cbioportal#12509](https://github.com/cBioPortal/cbioportal/issues/12509) | Fixed in go. go counts each selected sample once: its own value, or its patient's. | TestMixedLevelAttributes, known.go |
 | `/api/not-ready-yet/clinical-data-enrichments/fetch` counts a text attribute that some of the groups' studies store per patient and others per sample once for each of the patient's samples in the group, also when the value is stored per sample. A patient with three samples in the group adds each sample's value three times, so the chi-squared score is too high. | ClickhouseClinicalDataMapper (`getClinicalDataCountsForEnrichments`, isConflicting: clinical_data_derived joined to sample_derived by patient); the same mistake as [cBioPortal/cbioportal#12509](https://github.com/cBioPortal/cbioportal/issues/12509) | Fixed in go. go counts each sample's own value, or its patient's value once per sample of the group. | TestMixedLevelAttributes, known.go (no fixture study stores an attribute at both levels) |
+| `clinical-data-counts` and `clinical-data-bin-counts` fail with a 500 ("SQL exception") when none of the requested attributes exists in the selected studies. With at least one existing attribute, the unknown ones are left out. | ClickhouseClinicalDataMapper (an empty attribute list in the query) | Fixed in go. go answers 200 with an empty list. | TestContractClinicalCountsOnlyUnknownAttributes |
 | `clinical-data-bin-counts` gives too large an NA count when the filtered samples have no value for an attribute that several selected studies define. Java adds an NA count for each of those studies and then sums them, so the NA count is the number of samples times the number of studies. | GetClinicalDataCountsUseCase (`addClinicalDataCountsForMissingAttributes`) | Fixed in go. go counts each sample once. | known.go |
 | `clinical-data-enrichments` describes an attribute that several studies define with one study's metadata: the study imported last (the highest internal study id). Java keeps the last of `clinical_attribute_meta`'s rows, which are sorted by attribute, then internal study id. | FetchClinicalDataEnrichmentsUseCase | Copied. | TestContractClinicalDataEnrichmentsAttributeStudy |
 | `genomic-data-bin-counts` with two profiles puts every gene in the first filter's profile type and adds one NA bin. | GetGenomicDataBinCountsUseCase; www | Fixed in go. go puts each gene in its own profile. | corpus `genomic-data-bin-counts-two-profiles` |
