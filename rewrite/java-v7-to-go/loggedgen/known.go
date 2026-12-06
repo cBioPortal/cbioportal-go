@@ -124,6 +124,27 @@ func lacksIdentifiers(body string) bool {
 	return !ok || string(ids) == "null"
 }
 
+// openSVQuery reports a structural-variant filter with a query whose gene1 or
+// gene2 has neither an entrez id nor a special value.
+func openSVQuery(body string) bool {
+	var f struct {
+		Queries []map[string]json.RawMessage `json:"structuralVariantQueries"`
+	}
+	if json.Unmarshal([]byte(body), &f) != nil {
+		return false
+	}
+	for _, q := range f.Queries {
+		for _, side := range []string{"gene1", "gene2"} {
+			var g map[string]json.RawMessage
+			if json.Unmarshal(q[side], &g) != nil || (g["entrezId"] == nil && g["specialValue"] == nil) ||
+				string(g["entrezId"]) == "null" && string(g["specialValue"]) == "null" {
+				return true
+			}
+		}
+	}
+	return false
+}
+
 // patientCount is the number of distinct patient ids in a body's
 // patientIdentifiers.
 func patientCount(body string) int {
@@ -668,6 +689,12 @@ var expectations = []expectation{
 			return (m == "POST" && isMetaIgnored(p) || isGenericAssayMeta(p)) && strings.EqualFold(q.Get("projection"), "META")
 		},
 		options: `known="Java's controller has no projection parameter and answers the records; go answers META with the total count (Fixed in go; docs/rewrite/java-quirks.md)"`,
+	},
+	{
+		match: func(m, p string, q url.Values, b string) bool {
+			return m == "POST" && pathIs(`^/api/structural-variant/fetch$`)(p) && openSVQuery(b)
+		},
+		options: `known-if-b-fails="a structural-variant query whose gene1 or gene2 has neither an entrez id nor a special value makes Java fail with a 500; go leaves that side unconstrained (Fixed in go; docs/rewrite/java-quirks.md)"`,
 	},
 	{
 		match:   func(m, p string, q url.Values, b string) bool { return m == "POST" && isTreatmentRows(p) },

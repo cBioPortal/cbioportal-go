@@ -22,12 +22,12 @@ them, go answers as Java does.
 Every fix and every added parameter is listed here, most with a test that
 keeps it working.
 
-**Summary.** The page has 139 entries:
+**Summary.** The page has 141 entries:
 
 | What go does | Entries | Meaning |
 |---|---|---|
 | Copied | 77 | go does the same thing as Java, on purpose. |
-| Fixed in go | 50 | Java gives an error or wrong data, or ignores a paging or sorting parameter, and go gives the right answer. |
+| Fixed in go | 52 | Java gives an error or wrong data, or ignores a paging or sorting parameter, and go gives the right answer. |
 | Added in go | 1 | go accepts a parameter that Java's endpoint does not have, so Java ignores it. Without the parameter, go answers as Java does. |
 | Can't match | 10 | Java gives a random or changing answer, so go cannot give the same one. |
 | Does not apply | 1 | The quirk has no counterpart in go. |
@@ -109,6 +109,7 @@ refuses, or stores less where Java stores empty rows.
 | `not-ready-yet/custom-data-bin-counts` for an unknown attribute | Java fails with a 500. | go answers an empty list. |
 | `samples/fetch` with only skipped `uniqueSampleKeys` | Java lists every sample of every study. | go answers an empty list. |
 | Sample keyword search with `sortBy` | Java fails with a 500 unless `projection=ID`. | go answers with the matches. |
+| `structural-variant/fetch` with a query whose `gene1` or `gene2` has no `entrezId` and no `specialValue` | Java fails with a 500. | go leaves that side unconstrained. |
 | `clinical-events-meta`, `survival-data` | Java fails with a 500 for more than one patient, because a method it calls does not exist. | go answers with the data. |
 | `clinical-data/fetch` without `identifiers` | Java fails with a 500 (a null pointer error). | go answers with an empty list. |
 | `treatments/*` for a study without treatment data | Java returns the treatments of every study in the portal. | go returns an empty list. |
@@ -257,6 +258,8 @@ asks every crawler to stay away and the sitemaps answer 404, whatever
 | `variant-counts/fetch` can list several rows for one gene and keyword, with different counts. Java reads `mutation_count_by_keyword`, where the importer adds a profile's counts each time it computes them and does not remove the earlier ones. On the public portal this affects `difg_glass_2019` and `pog570_bcgsc_2020`. | VariantCountMapper; cbioportal-core DaoMutation.calculateMutationCountByKeyword | Fixed in go. go counts the profile's mutations and gives one row, the same as Java's newest one. | known.go |
 | Generic assay data fails with a 500 for `projection=ID`. | GenericAssayDataController; fixtures | Fixed in go. go answers with the data. | — |
 | Some endpoints ignore META and return the records without a total count. They are `sample-lists/fetch`, `gene-panels/fetch`, `resource-definitions/fetch`, `structural-variant/fetch`, the generic assay meta endpoints and `mutation-data-counts/fetch`. | their controllers; fixtures | Fixed in go. go returns an empty body with the total count. `treatments/sample-counts/fetch` returns its records, as Java does. | TestContractMetaWhereJavaIgnoresIt, TestContractGenericAssayMetaProjectionMeta, known.go |
+| Some endpoints ignore META and return the records without a total count. They are `sample-lists/fetch`, `gene-panels/fetch`, `resource-definitions/fetch`, `structural-variant/fetch`, the generic assay meta endpoints and `mutation-data-counts/fetch`. | their controllers; fixtures | Fixed in go. go returns an empty body with the total count. `treatments/sample-counts/fetch` returns its records, as Java does. | TestContractMetaWhereJavaIgnoresIt, known.go |
+| A structural-variant query on `structural-variant/fetch` whose `gene1` or `gene2` has neither an `entrezId` nor a `specialValue` (a `hugoSymbol` alone, or no second gene) fails with a 500. | StructuralVariantMapper `whereStructuralVariantQueries` reads the entrez id or special value of both genes | Fixed in go. go leaves that side unconstrained, as it does for `ANY_GENE`. | TestStructuralVariantQueryOpenGene, known.go |
 | `mutations/fetch` with `sampleMolecularIdentifiers`, and `molecular-profiles/{id}/mutations/fetch` with `sampleIds`, return each sample's mutations from every mutation profile of its study, not only from the profile named. For example, asking for `glioma_msk_2018_mutations` also returns the samples' records of `glioma_msk_2018_mutations_uncalled`, and the META total count counts them. | MutationMapper (`whereInMultipleMolecularProfiles` selects the samples, not the profiles) | Fixed in go. go returns the mutations of the profiles named. | TestLiveMutationsUncalledProfile, known.go |
 | META on the resource-data and resource-definitions GET endpoints gives a 501 ("not implemented"). | controllers throw UnsupportedOperationException | Copied. | TestOracleResourceMetaNotImplemented |
 | In `mutation-data-counts`, only SUMMARY counts samples as mutated or not mutated. ID counts by mutation type, the same as DETAILED. | ColumnarStoreStudyViewController | Copied. | TestOracleProjectionBehaviour |
