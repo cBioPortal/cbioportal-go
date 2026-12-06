@@ -98,8 +98,9 @@ KEYCLOAK=false test/e2e_api.sh     # the API on :18090, no login
 make contract                      # go test ./test/
 ```
 
-`setup_test_db.sh` also loads the gene sets from `data/genesets`. On an older
-reference database, `cbioportal-import load-genesets` adds them.
+`setup_test_db.sh` also loads the gene sets from the `data/genesets` folder of
+the cbioportal-test checkout. To add them to an existing reference database,
+run `cbioportal-import load-genesets` yourself.
 
 ## Session service
 

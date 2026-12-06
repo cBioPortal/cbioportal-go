@@ -64,7 +64,7 @@ and Jinja2 from Alpine, and dsnparse.
 
 The image is based on Alpine Linux, runs as a non-root user (uid 10001) and
 listens on port 8080. The build has no `.git` folder, so two build arguments
-record the version: `VERSION` is printed by `-version`, and `COMMIT` is shown
+record the version: `VERSION` is printed by `--version`, and `COMMIT` is shown
 as `gitCommitId` in `/api/info`.
 
 ```bash
@@ -213,7 +213,7 @@ copies studies already loaded into a local ClickHouse to another ClickHouse,
 then builds the portal database there:
 
 ```bash
-export CLICKHOUSE_URL=https://<host>:8443 CLICKHOUSE_USER=go_import
+export CLICKHOUSE_URL=https://<host>:8443 CLICKHOUSE_USER=<user>
 read -rs CLICKHOUSE_PASSWORD && export CLICKHOUSE_PASSWORD
 deploy/publish-local-studies.sh my_portal \
   seed-cbioportal_hg19_hg38_v2.14.5.sql.gz msk_impact_2017 acbc_mskcc_2015
@@ -228,8 +228,8 @@ For a database name `<prefix>`, the script:
 3. runs `transform` to build `<prefix>`, the database the API reads.
 
 You can run it again safely: a study's old rows are replaced. The three
-databases must already exist. The ClickHouse user needs SELECT, INSERT,
-ALTER, CREATE TABLE, CREATE VIEW, DROP TABLE, DROP VIEW and TRUNCATE on them.
+databases must already exist. The ClickHouse user must be allowed to read
+and write them, and to create and drop tables and views in them.
 
 ### Mirroring production
 
@@ -421,13 +421,11 @@ PanCancer study's comparison reads 0.1–0.5 GiB this way, instead of 4–68 GiB
 
 Co-expression reads that table too. It lines up the chosen gene's values
 with the profile's samples once, then scores every other gene from its own
-row. Before, it joined every value of every expression profile of the study
-to its sample and regrouped them by gene. For one gene in a large AML study
-(2,613 samples, 40,000 genes) this takes 5 seconds instead of 19, 25
-CPU-seconds instead of 118, and 0.2 GB of memory instead of 5 GB. The
-answers are the same. The query reads the profile's rows in 8 ranges at
-once: a profile has only one row per gene, so otherwise ClickHouse would use
-only one or two cores for it.
+row. It does not join every value of every expression profile of the study
+to its sample. For one gene in a large AML study (2,613 samples, 40,000
+genes) this takes 5 seconds, 25 CPU-seconds and 0.2 GB of memory. The query
+reads the profile's rows in 8 ranges at once: a profile has only one row per
+gene, so otherwise ClickHouse would use only one or two cores for it.
 
 ## hub.cbioportal.org
 
