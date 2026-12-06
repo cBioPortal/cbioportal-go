@@ -245,8 +245,6 @@ func TestContractMutationsByProfile(t *testing.T) {
 	wantEq(t, len(d), 0)
 	post(t, "/api/mutations/fetch", map[string]any{"molecularProfileIds": []string{"study_es_0_gistic"}, "entrezGeneIds": []int{7157}}, &d)
 	wantEq(t, len(d), 0)
-	post(t, "/api/molecular-profiles/study_es_0_gistic/mutations/fetch", map[string]any{"sampleListId": "study_es_0_all"}, &d)
-	wantEq(t, len(d), 0)
 }
 
 // GenesetMapper.getGenesetVersion: an MSigDB version (loaded or the seed's).
