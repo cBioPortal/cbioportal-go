@@ -124,7 +124,7 @@ func sampleOf(x *resourceIdentifier) *string  { return x.SampleID }
 func cohortWhere(q *resourceTableQuery, p ch.Params) []string {
 	p["studies"] = q.StudyIDs
 	where := []string{"rdata.study_id IN {studies:Array(String)}"}
-	multiStudy := len(distinctStrings(q.StudyIDs)) > 1
+	multiStudy := len(core.Distinct(q.StudyIDs)) > 1
 	level := func(col, ids, tuples string, list []*resourceIdentifier, id func(*resourceIdentifier) *string) string {
 		p[ids], p[tuples] = distinctIDs(list, id), distinctTuples(list, id)
 		cond := fmt.Sprintf("rdata.%s IN {%s:Array(String)}", col, ids)
@@ -146,16 +146,6 @@ func cohortWhere(q *resourceTableQuery, p ch.Params) []string {
 		where = append(where, level("sample_id", "sids", "stuples", q.SampleIdentifiers, sampleOf))
 	}
 	return where
-}
-
-func distinctStrings(ss []string) []string {
-	out := []string{}
-	for _, s := range ss {
-		if !slices.Contains(out, s) {
-			out = append(out, s)
-		}
-	}
-	return out
 }
 
 // tableWhere is ResourceTableBaseFilters: the resource, the cohort, the

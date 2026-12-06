@@ -452,13 +452,7 @@ func (s Server) genePanelDataProfileFetch(w http.ResponseWriter, r *http.Request
 	var samples []string
 	switch {
 	case len(f.SampleIDs) > 0:
-		seen := map[string]bool{}
-		for _, id := range f.SampleIDs {
-			if !seen[id] {
-				seen[id] = true
-				samples = append(samples, id)
-			}
-		}
+		samples = core.Distinct(f.SampleIDs)
 	case f.SampleListID != "":
 		type sr struct {
 			SampleID string `json:"sampleId"`
