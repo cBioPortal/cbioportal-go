@@ -58,6 +58,9 @@ type filterSchema struct {
 	eitherNonEmpty bool
 	// assertName is the @AssertTrue's property name.
 	assertName string
+	// either2 and assertName2 are a second such @AssertTrue.
+	either2     [2]string
+	assertName2 string
 	// order lists the properties (and assertName) in the order Bean
 	// Validation reports their violations.
 	order []string
@@ -107,6 +110,16 @@ var (
 		{name: "clinicalEventRequests", kind: fObjects, elem: clinicalEventRequestSchema},
 		{name: "position", kind: fEnum, values: []string{"FIRST", "LAST"}},
 	}}
+
+	// CoExpressionFilter: sampleIds XOR sampleListId, entrezGeneId XOR
+	// genesetId. Java reports one of several broken rules at random; go
+	// reports the first of order.
+	coExpressionFilterSchema = func() *filterSchema {
+		fs := sampleListOrIDs([]string{"eitherEntrezGeneIdOrGenesetIdPresent", "eitherSampleListIdOrSampleIdsPresent", "sampleIds"},
+			filterProp{name: "entrezGeneId", kind: fString}, filterProp{name: "genesetId", kind: fString})
+		fs.either2, fs.assertName2 = [2]string{"entrezGeneId", "genesetId"}, "eitherEntrezGeneIdOrGenesetIdPresent"
+		return fs
+	}()
 
 	mutationFilterSchema = sampleListOrIDs([]string{"entrezGeneIds", "sampleIds", "eitherSampleListIdOrSampleIdsPresent"},
 		sizedProp("entrezGeneIds", fInts, 1, MaxPageSize))
@@ -336,6 +349,12 @@ func (fs *filterSchema) violation(obj map[string]any) (string, string) {
 	for _, name := range fs.order {
 		if name == fs.assertName {
 			if present(fs.either[0]) == present(fs.either[1]) {
+				return name, "must be true"
+			}
+			continue
+		}
+		if name == fs.assertName2 {
+			if present(fs.either2[0]) == present(fs.either2[1]) {
 				return name, "must be true"
 			}
 			continue

@@ -22,17 +22,17 @@ them, go answers as Java does.
 Every fix and every added parameter is listed here, most with a test that
 keeps it working.
 
-**Summary.** The page has 129 entries:
+**Summary.** The page has 130 entries:
 
 | What go does | Entries | Meaning |
 |---|---|---|
-| Copied | 71 | go does the same thing as Java, on purpose. |
+| Copied | 72 | go does the same thing as Java, on purpose. |
 | Fixed in go | 46 | Java gives an error or wrong data, or ignores a paging or sorting parameter, and go gives the right answer. |
 | Added in go | 1 | go accepts a parameter that Java's endpoint does not have, so Java ignores it. Without the parameter, go answers as Java does. |
 | Can't match | 10 | Java gives a random or changing answer, so go cannot give the same one. |
 | Does not apply | 1 | The quirk has no counterpart in go. |
 
-A test checks 69 of the 71 copied entries. The two without a test are the
+A test checks 70 of the 72 copied entries. The two without a test are the
 mutation's genome build, which comes from production's data, and the
 marker a failed study export writes, which would need an export that fails.
 
@@ -252,6 +252,7 @@ asks every crawler to stay away and the sitemaps answer 404, whatever
 | META on the resource-data and resource-definitions GET endpoints gives a 501 ("not implemented"). | controllers throw UnsupportedOperationException | Copied. | TestOracleResourceMetaNotImplemented |
 | In `mutation-data-counts`, only SUMMARY counts samples as mutated or not mutated. ID counts by mutation type, the same as DETAILED. | ColumnarStoreStudyViewController | Copied. | TestOracleProjectionBehaviour |
 | A sample's molecular data come in the order of Java's internal entity ids, not in Entrez id order. | MolecularDataServiceImpl (`genetic_alteration` key order) | Copied. | TestContractMolecularDataGeneticEntityOrder |
+| `co-expressions/fetch` needs a body with exactly one of `entrezGeneId` and `genesetId`, exactly one of `sampleListId` and `sampleIds`, and a `sampleIds` list that is not empty. Each broken rule is a 400 with its own message (for example "eitherEntrezGeneIdOrGenesetIdPresent must be true"). An empty `sampleIds` counts as present, so it also breaks the "exactly one" rule when `sampleListId` is given. A body with a property the filter lacks, a `null` body and an empty body give the malformed-payload 400. The profile parameters are checked first, then the body, then `threshold`. When several rules are broken at once, Java reports one of them at random (see Nondeterminism). | CoExpressionFilter (`@AssertTrue`, `@Size`) | Copied. | TestContractCoExpressionBody |
 | `mutations` and `mutations/fetch` of a profile that holds no mutations, such as a copy-number or expression profile, answer 404 with "Molecular profile not found". Only mutation profiles (including uncalled ones) are found. A body that is wrong is answered first. | MutationServiceImpl (`validateMolecularProfile`) | Copied. | TestContractProfileTypeMismatch |
 | `discrete-copy-number` and `discrete-copy-number/fetch` of a profile that is not a discrete copy-number profile answer 404 with "Molecular profile not found". A mutation profile, an expression profile and a continuous copy-number profile are all not found. A body that is wrong is answered first. | DiscreteCopyNumberServiceImpl (`validateMolecularProfile`) | Copied. | TestContractProfileTypeMismatch |
 | A `sampleListId` of another study selects no mutations, no copy-number calls (the default `HOMDEL_AND_AMP` events) and no mutation spectrum, even when the list's sample ids are also samples of the profile's study. Java matches the list to the rows by its internal sample number. Molecular data and the other copy-number events read the list's sample ids instead, so there the same ids do match. | MutationMapper, DiscreteCopyNumberMapper (`sample_list_list`), MolecularDataServiceImpl | Copied. | TestContractSampleListOfAnotherStudy |

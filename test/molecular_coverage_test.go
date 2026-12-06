@@ -387,7 +387,9 @@ func TestContractGenesetExpressionCorrelation(t *testing.T) {
 // Spearman correlation of every other gene with the query gene over the
 // requested samples, with FetchCoExpressionsUseCase's t-distribution p-value.
 // Genes with fewer than 3 samples (or constant / low-spread values) are
-// listed without a correlation; no query gene or no samples gives [].
+// listed without a correlation; a query gene that no sample has data for
+// gives []. A body without exactly one of entrezGeneId and genesetId, or of
+// sampleListId and sampleIds, or with an empty sampleIds, is a 400.
 func TestContractCoExpressions(t *testing.T) {
 	requireAPI(t)
 	path := "/api/molecular-profiles/co-expressions/fetch?molecularProfileIdA=study_es_0_mrna&molecularProfileIdB=study_es_0_mrna"
@@ -428,12 +430,10 @@ func TestContractCoExpressions(t *testing.T) {
 			t.Errorf("two samples cannot be correlated: %v", r)
 		}
 	}
-	rows = nil
-	post(t, path, map[string]any{"sampleIds": []string{"TCGA-A1-A0SD-01"}}, &rows)
-	wantEq(t, len(rows), 0)
-	rows = nil
-	post(t, path, map[string]any{"entrezGeneId": 90993, "sampleIds": []string{}}, &rows)
-	wantEq(t, len(rows), 0)
+	wantError(t, "POST", path, `{"sampleIds":["TCGA-A1-A0SD-01"]}`, http.StatusBadRequest,
+		"eitherEntrezGeneIdOrGenesetIdPresent must be true")
+	wantError(t, "POST", path, `{"entrezGeneId":90993,"sampleIds":[]}`, http.StatusBadRequest,
+		"sampleIds size must be between 1 and 10000000")
 	wantError(t, "POST", path, `{"entrezGeneId":999999999,"sampleIds":["TCGA-A1-A0SD-01"]}`, http.StatusNotFound,
 		"Gene not found: 999999999")
 }
