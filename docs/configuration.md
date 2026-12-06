@@ -1,10 +1,14 @@
 # Configuration
 
-This page explains how to set up go's two programs. `cbioportal-import`
+This page explains how to set up go's two main programs. `cbioportal-import`
 loads study files into ClickHouse, the database go runs on.
 `cbioportal-api` is the web server that answers API requests and serves the
 cBioPortal website. The page covers their commands and settings, login, saved
-sessions, and monitoring.
+sessions, and monitoring. The other programs are described elsewhere:
+`cbioportal-curate` in the [README](../README.md#run-a-portal-on-your-own-computer),
+`cbioportal-ops` in [Deployment](deployment.md), and
+`cbioportal-rewrite-test` in [Parity with Java](rewrite/parity.md). Each
+prints its settings with `-h`.
 
 ## Contents
 
@@ -26,7 +30,7 @@ sessions, and monitoring.
 - [Metrics and logs](#metrics-and-logs)
 
 Both programs print all their options with `-h`. To see which build you
-are running, use `version` (or `-version`). It prints something like
+are running, use `version` (or `--version`). It prints something like
 `cbioportal-api 6b38ed6 (2026-10-02T09:15:00Z)`. That is the git commit the
 program was built from and the time of that commit. A `+dirty` after the
 commit means the build had changes that were not committed. The rules all
@@ -54,6 +58,7 @@ Commands:
   import-study      import studies into a portal that is being served
   fetch-datahub     check out datahub studies with their LFS files
   transform         build the portal database's tables from the raw and reference databases
+  validate          check a study's files before import, like cbioportal-core's validateData.py
   version           print the version
   completion        print a shell script that completes this program's commands and flags
   help              show the help of a command
@@ -72,6 +77,7 @@ cbioportal-import load-gene-panels <panels-dir> --db cbioportal_raw
 cbioportal-import transform --raw-db cbioportal_raw --db cbioportal --ref-db cbioportal_ref
 cbioportal-import fetch-datahub <dir> <study-path>...               # e.g. public/acbc_mskcc_2015
 cbioportal-import import-study <study-dir>... --db cbioportal        # ingest + transform on a served portal
+cbioportal-import validate -s <study-dir> -n                        # see the study validator page
 cbioportal-import completion bash > /etc/bash_completion.d/cbioportal-import
 ```
 
@@ -124,7 +130,7 @@ variable.
 | `--insert-threads` | `IMPORT_INSERT_THREADS` | 8 | How many threads write the rows of each insert. About one per core of a replica works best. |
 | `--batch-studies` | `IMPORT_BATCH_STUDIES` | 50 | How many studies a full build adds to a big table at a time. Fewer studies need less memory. |
 | `--study-fills` | `IMPORT_STUDY_FILLS` | 4 | How many tables an import of a few changed studies fills at once. |
-| `--stage-studies` | `IMPORT_STAGE_STUDIES` | 3 | `import-study` only: how many studies are loaded into the raw database at once. The files of the next few studies are downloaded while they load. |
+| `--stage-studies` | `IMPORT_STAGE_STUDIES` | 3 | `import-study` only: how many studies are loaded into the raw database at once. The files of the next studies are read ahead while they load. |
 
 A full build rebuilds every study. It happens the first time a portal is
 built and when the reference data or the shared gene panels change. It
