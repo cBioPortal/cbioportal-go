@@ -22,17 +22,17 @@ them, go answers as Java does.
 Every fix and every added parameter is listed here, most with a test that
 keeps it working.
 
-**Summary.** The page has 142 entries:
+**Summary.** The page has 146 entries:
 
 | What go does | Entries | Meaning |
 |---|---|---|
-| Copied | 78 | go does the same thing as Java, on purpose. |
-| Fixed in go | 52 | Java gives an error or wrong data, or ignores a paging or sorting parameter, and go gives the right answer. |
+| Copied | 81 | go does the same thing as Java, on purpose. |
+| Fixed in go | 53 | Java gives an error or wrong data, or ignores a paging or sorting parameter, and go gives the right answer. |
 | Added in go | 1 | go accepts a parameter that Java's endpoint does not have, so Java ignores it. Without the parameter, go answers as Java does. |
 | Can't match | 10 | Java gives a random or changing answer, so go cannot give the same one. |
 | Does not apply | 1 | The quirk has no counterpart in go. |
 
-A test checks 76 of the 78 copied entries. The two without a test are the
+A test checks 79 of the 81 copied entries. The two without a test are the
 mutation's genome build, which comes from production's data, and the
 marker a failed study export writes, which would need an export that fails.
 
@@ -85,7 +85,7 @@ A few more terms used below:
 
 ## What go fixes
 
-This table collects all 52 fixes in one place (the two trailing-slash
+This table collects all 53 fixes in one place (the two trailing-slash
 entries share a row). It shows what a client gets
 from go that it would not get from Java. Most fixes are in the API. The
 last four are in the importer: go keeps data that Java throws away or
@@ -111,6 +111,7 @@ refuses, or stores less where Java stores empty rows.
 | `samples/fetch` with only skipped `uniqueSampleKeys` | Java lists every sample of every study. | go answers an empty list. |
 | Sample keyword search with `sortBy` | Java fails with a 500 unless `projection=ID`. | go answers with the matches. |
 | `structural-variant/fetch` with a query whose `gene1` or `gene2` has no `entrezId` and no `specialValue` | Java fails with a 500. | go leaves that side unconstrained. |
+| `GET /api/studies/{studyId}/resource-definitions/{resourceId}` for an unknown resource definition | Java fails with a 500. | go answers 404 with a message. |
 | `clinical-events-meta`, `survival-data` | Java fails with a 500 for more than one patient, because a method it calls does not exist. | go answers with the data. |
 | `clinical-data/fetch` without `identifiers` | Java fails with a 500 (a null pointer error). | go answers with an empty list. |
 | `treatments/*` for a study without treatment data | Java returns the treatments of every study in the portal. | go returns an empty list. |
@@ -264,6 +265,10 @@ asks every crawler to stay away and the sitemaps answer 404, whatever
 | A structural-variant query on `structural-variant/fetch` whose `gene1` or `gene2` has neither an `entrezId` nor a `specialValue` (a `hugoSymbol` alone, or no second gene) fails with a 500. | StructuralVariantMapper `whereStructuralVariantQueries` reads the entrez id or special value of both genes | Fixed in go. go leaves that side unconstrained, as it does for `ANY_GENE`. | TestStructuralVariantQueryOpenGene, known.go |
 | `mutations/fetch` with `sampleMolecularIdentifiers`, and `molecular-profiles/{id}/mutations/fetch` with `sampleIds`, return each sample's mutations from every mutation profile of its study, not only from the profile named. For example, asking for `glioma_msk_2018_mutations` also returns the samples' records of `glioma_msk_2018_mutations_uncalled`, and the META total count counts them. | MutationMapper (`whereInMultipleMolecularProfiles` selects the samples, not the profiles) | Fixed in go. go returns the mutations of the profiles named. | TestLiveMutationsUncalledProfile, known.go |
 | META on the resource-data and resource-definitions GET endpoints gives a 501 ("not implemented"). | controllers throw UnsupportedOperationException | Copied. | TestOracleResourceMetaNotImplemented |
+| `clinical-events` and `resource-data` of a patient, and `resource-data` of a sample, answer 404 for an unknown study, patient or sample ("Study not found: ...", "Patient not found in study ...: ...", "Sample not found in study ...: ..."). The same holds for the study-level `resource-data`, `resource-data-all` and `resource-definitions`, and for `projection=META` of a patient's events. | ClinicalEventServiceImpl, ResourceDataServiceImpl, ResourceDefinitionServiceImpl (`getPatientInStudy`, `getSampleInStudy`, `studyExists`) | Copied. | TestContractUnknownEntityOfEventsAndResources |
+| `mutation-counts-by-position/fetch` with an empty list is a 400 ("mutationPositionIdentifiers size must be between 1 and 10000000"). | MutationCountController (`@Size(min = 1)`) | Copied. | TestContractMutationCountsByPositionEmptyList |
+| `clinical-attributes/counts/fetch` wants a `sampleListId` or `sampleIdentifiers`, not both and not neither. `namespace-attributes/counts/fetch` wants both `sampleIdentifiers` and `namespaceAttributes`. A body that breaks this, or has an empty `sampleIdentifiers`, is a 400. | ClinicalAttributeCountFilter, NamespaceAttributeCountFilter (`@AssertTrue`, `@Size`) | Copied. | TestContractAttributeCountFilters, TestReadInterceptedFilters |
+| `GET /api/studies/{studyId}/resource-definitions/{resourceId}` for a resource definition that does not exist fails with a 500, because no handler maps `ResourceDefinitionNotFoundException`. | ResourceDefinitionController, GlobalExceptionHandler | Fixed in go. go answers 404 "Resource definition not found in study ...: ...". | TestResourceDefinitionNotFound, known.go |
 | In `mutation-data-counts`, only SUMMARY counts samples as mutated or not mutated. ID counts by mutation type, the same as DETAILED. | ColumnarStoreStudyViewController | Copied. | TestOracleProjectionBehaviour |
 | A sample's molecular data come in the order of Java's internal entity ids, not in Entrez id order. | MolecularDataServiceImpl (`genetic_alteration` key order) | Copied. | TestContractMolecularDataGeneticEntityOrder |
 | `GET /api/studies/{studyId}/samples/{sampleId}/copy-number-segments` for a sample that does not exist is a 404 "Sample not found in study ...: ...", and for a study that does not exist a 404 "Study not found: ...". This also holds for `projection=META`. | CopyNumberSegmentServiceImpl (`sampleService.getSampleInStudy`) | Copied. | TestContractSegmentsUnknownSample |

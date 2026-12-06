@@ -31,6 +31,15 @@ func TestReadInterceptedFilters(t *testing.T) {
 		{"survival enum", survivalRequestSchema, `{"startEventRequestIdentifier":{"position":"MIDDLE"}}`, false, ""},
 		{"events meta", clinicalEventAttributeRequestSchema, `{"patientIdentifiers":[{"studyId":"s","patientId":"p"}],"clinicalEventRequests":[{"eventType":"TREATMENT"}]}`, true, ""},
 		{"events meta unknown", clinicalEventAttributeRequestSchema, `{"patientIdentifiers":[],"clinicalEventRequests":[{"clinicalEventType":"TREATMENT"}]}`, false, ""},
+		{"clinical counts list", clinicalAttributeCountFilterSchema, `{"sampleListId":"l"}`, true, ""},
+		{"clinical counts ids", clinicalAttributeCountFilterSchema, `{"sampleIdentifiers":[{"studyId":"s","sampleId":"a"}]}`, true, ""},
+		{"clinical counts none", clinicalAttributeCountFilterSchema, `{}`, true, "must be true"},
+		{"clinical counts both", clinicalAttributeCountFilterSchema, `{"sampleListId":"l","sampleIdentifiers":[{"studyId":"s","sampleId":"a"}]}`, true, "must be true"},
+		{"clinical counts empty", clinicalAttributeCountFilterSchema, `{"sampleIdentifiers":[]}`, true, "size must be between 1 and 10000000"},
+		{"clinical counts unknown", clinicalAttributeCountFilterSchema, `{"studyIds":["s"]}`, false, ""},
+		{"namespace counts", namespaceAttributeCountFilterSchema, `{"sampleIdentifiers":[{"studyId":"s","sampleId":"a"}],"namespaceAttributes":[{"outerKey":"o","innerKey":"i"}]}`, true, ""},
+		{"namespace counts one", namespaceAttributeCountFilterSchema, `{"sampleIdentifiers":[{"studyId":"s","sampleId":"a"}]}`, true, "must be true"},
+		{"namespace counts none", namespaceAttributeCountFilterSchema, `{}`, true, "must be true"},
 	} {
 		ok, _, viol := c.fs.readFilter([]byte(c.body), false)
 		if ok != c.ok || viol != c.viol {

@@ -139,6 +139,8 @@ func TestExpect(t *testing.T) {
 		{"POST", "/api/structural-variant/fetch", `{"structuralVariantQueries":[{"gene1":{"hugoSymbol":"ALK"},"gene2":{"specialValue":"ANY_GENE"}}]}`, "known-if-b-fails="},
 		{"POST", "/api/structural-variant/fetch", `{"structuralVariantQueries":[{"gene1":{"entrezId":238}}]}`, "known-if-b-fails="},
 		{"POST", "/api/structural-variant/fetch", `{"structuralVariantQueries":[{"gene1":{"entrezId":238},"gene2":{"specialValue":"ANY_GENE"}}]}`, ""},
+		{"GET", "/api/studies/s/resource-definitions/r", "", "known-if-b-fails="},
+		{"GET", "/api/studies/s/resource-definitions", "", ""},
 		// A slashed POST whose filter Java's interceptor leaves unparsed.
 		{"POST", "/api/clinical-data/fetch/?clinicalDataType=SAMPLE", `{"identifiers":[{"studyId":"s","entityId":"a"}]}`, "known-if-b-fails="},
 		{"POST", "/api/clinical-data/fetch/", `{}`, "known-if-b-fails="},

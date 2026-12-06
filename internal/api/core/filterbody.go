@@ -58,6 +58,8 @@ type filterSchema struct {
 	// list as absent (CollectionUtils.isEmpty).
 	either         [2]string
 	eitherNonEmpty bool
+	// both turns the @AssertTrue into "both properties are present".
+	both bool
 	// assertName is the @AssertTrue's property name.
 	assertName string
 	// either2 and assertName2 are a second such @AssertTrue.
@@ -200,6 +202,29 @@ var (
 			sizedProp("entrezGeneIds", fInts, 0, MaxPageSize), filterProp{name: "structuralVariantQueries", kind: fAnyArray})
 		s.eitherNonEmpty = true
 		return s
+	}()
+
+	// ClinicalAttributeCountFilter: sampleIdentifiers XOR sampleListId.
+	clinicalAttributeCountFilterSchema = func() *filterSchema {
+		ids := sizedProp("sampleIdentifiers", fObjects, 1, MaxPageSize)
+		ids.elem = sampleIdentifierSchema
+		return &filterSchema{props: []filterProp{ids, {name: "sampleListId", kind: fString}},
+			either:     [2]string{"sampleListId", "sampleIdentifiers"},
+			assertName: "eitherSampleListIdOrSampleIdsPresent",
+			order:      []string{"sampleIdentifiers", "eitherSampleListIdOrSampleIdsPresent"}}
+	}()
+
+	// NamespaceAttributeCountFilter: both lists present.
+	namespaceAttributeCountFilterSchema = func() *filterSchema {
+		ids := sizedProp("sampleIdentifiers", fObjects, 1, MaxPageSize)
+		ids.elem = sampleIdentifierSchema
+		attrs := filterProp{name: "namespaceAttributes", kind: fObjects, elem: &filterSchema{props: []filterProp{
+			{name: "outerKey", kind: fString}, {name: "innerKey", kind: fString}}}}
+		return &filterSchema{props: []filterProp{ids, attrs},
+			either:     [2]string{"sampleIdentifiers", "namespaceAttributes"},
+			both:       true,
+			assertName: "bothSampleIdentifiersAndNamespaceAttributesPresent",
+			order:      []string{"sampleIdentifiers", "bothSampleIdentifiersAndNamespaceAttributesPresent"}}
 	}()
 
 	// StudyViewFilter, where @Valid: studyIds XOR sampleIdentifiers
@@ -377,7 +402,8 @@ func (fs *filterSchema) violation(obj map[string]any) (string, string) {
 	}
 	for _, name := range fs.order {
 		if name == fs.assertName {
-			if present(fs.either[0]) == present(fs.either[1]) {
+			a, b := present(fs.either[0]), present(fs.either[1])
+			if (fs.both && !(a && b)) || (!fs.both && a == b) {
 				return name, "must be true"
 			}
 			continue

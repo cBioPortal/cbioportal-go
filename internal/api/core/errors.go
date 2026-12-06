@@ -47,6 +47,10 @@ func msgClinicalAttributeNotFound(studyID, attrID string) string {
 	return "Clinical attribute not found in study " + studyID + ": " + attrID
 }
 
+func msgResourceDefinitionNotFound(studyID, resourceID string) string {
+	return "Resource definition not found in study " + studyID + ": " + resourceID
+}
+
 // MsgEnumMismatch is the TypeMismatchException message for a request parameter
 // that names no constant of the Java enum enumClass.
 func MsgEnumMismatch(enumClass, value string) string {

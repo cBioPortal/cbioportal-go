@@ -519,7 +519,7 @@ var contractRoutes = []contractRoute{
 		filter: clinicalDataMultiStudyFilterSchema, intercepted: "interceptedClinicalDataMultiStudyFilter"},
 
 	// Clinical events (the study's list has its own page size bound).
-	{method: "GET", pattern: "/api/studies/{studyId}/patients/{patientId}/clinical-events", params: paged(legacyProjection, clinicalEventSort)},
+	{method: "GET", pattern: "/api/studies/{studyId}/patients/{patientId}/clinical-events", params: paged(legacyProjection, clinicalEventSort), exists: []string{"study", "patient"}},
 	{method: "GET", pattern: "/api/studies/{studyId}/clinical-events", params: pagedMax(legacyProjection, clinicalEventSort, clinicalEventMaxPageSize)},
 	{method: "POST", pattern: "/api/clinical-events-meta/fetch", filter: clinicalEventAttributeRequestSchema,
 		intercepted: "interceptedClinicalEventAttributeRequest"},
@@ -527,11 +527,15 @@ var contractRoutes = []contractRoute{
 		intercepted: "interceptedSurvivalRequest"},
 
 	// Resources, copy-number segments, significance lists.
-	{method: "GET", pattern: "/api/studies/{studyId}/samples/{sampleId}/resource-data", params: append([]Param{resourceIDParam}, paged(legacyProjection, resourceDataSortParam)...), metaUnsupported: true},
-	{method: "GET", pattern: "/api/studies/{studyId}/patients/{patientId}/resource-data", params: append([]Param{resourceIDParam}, paged(legacyProjection, resourceDataSortParam)...), metaUnsupported: true},
-	{method: "GET", pattern: "/api/studies/{studyId}/resource-data", params: append([]Param{resourceIDParam}, paged(legacyProjection, resourceDataSortParam)...), metaUnsupported: true},
-	{method: "GET", pattern: "/api/studies/{studyId}/resource-data-all", params: append([]Param{resourceIDParam}, paged(legacyProjection, resourceDataSortParam)...), metaUnsupported: true},
-	{method: "GET", pattern: "/api/studies/{studyId}/resource-definitions", params: paged(legacyProjection, resourceDefinitionSortParam), metaUnsupported: true},
+	{method: "GET", pattern: "/api/studies/{studyId}/samples/{sampleId}/resource-data", params: append([]Param{resourceIDParam}, paged(legacyProjection, resourceDataSortParam)...), metaUnsupported: true, exists: []string{"study", "sample"}},
+	{method: "GET", pattern: "/api/studies/{studyId}/patients/{patientId}/resource-data", params: append([]Param{resourceIDParam}, paged(legacyProjection, resourceDataSortParam)...), metaUnsupported: true, exists: []string{"study", "patient"}},
+	{method: "GET", pattern: "/api/studies/{studyId}/resource-data", params: append([]Param{resourceIDParam}, paged(legacyProjection, resourceDataSortParam)...), metaUnsupported: true, exists: []string{"study"}},
+	{method: "GET", pattern: "/api/studies/{studyId}/resource-data-all", params: append([]Param{resourceIDParam}, paged(legacyProjection, resourceDataSortParam)...), metaUnsupported: true, exists: []string{"study"}},
+	{method: "GET", pattern: "/api/studies/{studyId}/resource-definitions", params: paged(legacyProjection, resourceDefinitionSortParam), metaUnsupported: true, exists: []string{"study"}},
+	{method: "GET", pattern: "/api/studies/{studyId}/resource-definitions/{resourceId}", exists: []string{"study"}, fixed: "DETAILED",
+		notFound: func(v map[string]string) string {
+			return msgResourceDefinitionNotFound(v["studyId"], v["resourceId"])
+		}},
 	{method: "POST", pattern: "/api/resource-definitions/fetch", params: []Param{projectionParamOf(legacyProjection)}, body: listBody("studyIds")},
 	{method: "GET", pattern: "/api/studies/{studyId}/samples/{sampleId}/copy-number-segments",
 		params: append([]Param{{Name: "chromosome", text: true}}, pagedMax(legacyProjection, CopyNumberSegmentSort, copyNumberSegmentMaxPageSize)...),
@@ -587,6 +591,11 @@ var contractRoutes = []contractRoute{
 	{method: "POST", pattern: "/api/molecular-profiles/{molecularProfileId}/mutation-spectrums/fetch", exists: []string{"profile"},
 		filter: mutationSpectrumFilterSchema},
 	{method: "POST", pattern: "/api/molecular-profiles/{molecularProfileId}/variant-counts/fetch", exists: []string{"profile"}},
+	{method: "POST", pattern: "/api/clinical-attributes/counts/fetch", filter: clinicalAttributeCountFilterSchema,
+		intercepted: "interceptedClinicalAttributeCountFilter"},
+	{method: "POST", pattern: "/api/namespace-attributes/counts/fetch", filter: namespaceAttributeCountFilterSchema,
+		intercepted: "interceptedNamespaceAttributeCountFilter"},
+	{method: "POST", pattern: "/api/mutation-counts-by-position/fetch", body: listBody("mutationPositionIdentifiers")},
 	{method: "GET", pattern: "/api/generic-assay-data/{molecularProfileId}/generic-assay/{genericAssayStableId}", exists: []string{"profile"},
 		params: []Param{projectionParamOf(legacyProjection)}},
 	{method: "POST", pattern: "/api/generic_assay_data/{molecularProfileId}/fetch", exists: []string{"profile"},
