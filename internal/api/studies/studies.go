@@ -316,7 +316,7 @@ func (s Server) studies(w http.ResponseWriter, r *http.Request) {
 		}
 		order += ", " + importOrder
 	}
-	projection := ProjectionParam(r)
+	projection := core.ProjectionOf(r)
 	if projection == "ID" {
 		core.WriteJSON(w, []CancerStudy{})
 		return
@@ -381,7 +381,7 @@ var studySortCols = map[string]string{"studyId": "c.study_id", "cancerTypeId": "
 // mapper's inner joins drop them.
 func (s Server) legacyStudies(w http.ResponseWriter, r *http.Request) {
 	q := r.URL.Query()
-	projection := ProjectionParam(r)
+	projection := core.ProjectionOf(r)
 	args := core.NewArgs()
 	conds := []string{"ifNull(lc.study_id, '') != ''"}
 	importOrder := s.StudyOrder("c.study_id")
@@ -564,7 +564,7 @@ func (s Server) studiesFetch(w http.ResponseWriter, r *http.Request) {
 		core.Fail(w, r, err)
 		return
 	}
-	projection := ProjectionParam(r)
+	projection := core.ProjectionOf(r)
 	shape := studyShape{summary: projection != "ID", detailed: projection == "DETAILED"}
 	dates := s.StudyImportDates()
 	out := make([]CancerStudy, len(rows))

@@ -97,7 +97,7 @@ type clinicalDataOut struct {
 // count header). where holds the rows to studies and may hold placeholders
 // bound in args.
 func (s Server) writeClinical(w http.ResponseWriter, r *http.Request, patient bool, studies []string, where string, args *core.SQLArgs) {
-	projection := ProjectionParam(r)
+	projection := core.ProjectionOf(r)
 	if projection == "META" {
 		type c struct {
 			N uint64 `json:"n"`

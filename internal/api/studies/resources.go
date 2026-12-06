@@ -74,15 +74,6 @@ func (r resourceDefinitionRow) model(projection string) ResourceDefinition {
 	return d
 }
 
-// ProjectionParam returns the upper-cased `projection` query param (default
-// SUMMARY).
-func ProjectionParam(r *http.Request) string {
-	if p := strings.ToUpper(strings.TrimSpace(r.URL.Query().Get("projection"))); p != "" {
-		return p
-	}
-	return "SUMMARY"
-}
-
 // PagingClause builds `ORDER BY … LIMIT … OFFSET …` from the pageSize /
 // pageNumber / sortBy / direction query params. sortCols maps the API sortBy
 // names to SQL expressions; an unknown or absent sortBy uses defaultOrder.
@@ -179,7 +170,7 @@ func (s Server) resourceDefinitionsInStudy(w http.ResponseWriter, r *http.Reques
 		return
 	}
 	s.writeResourceDefinitions(w, r, "study_id = {study:String}", ch.Params{"study": studyID},
-		core.SQLPageOrder(r, resourceDefinitionSort, "resource_id ASC"), ProjectionParam(r))
+		core.SQLPageOrder(r, resourceDefinitionSort, "resource_id ASC"), core.ProjectionOf(r))
 }
 
 // resourceDefinitionInStudy — GET /api/studies/{studyId}/resource-definitions/{resourceId}
@@ -212,7 +203,7 @@ func (s Server) resourceDefinitionsFetch(w http.ResponseWriter, r *http.Request)
 		return
 	}
 	s.writeResourceDefinitions(w, r, "study_id IN {ids:Array(String)}", ch.Params{"ids": ids},
-		" ORDER BY resource_id ASC, study_id ASC", ProjectionParam(r))
+		" ORDER BY resource_id ASC, study_id ASC", core.ProjectionOf(r))
 }
 
 // ---------- Resource data ----------
@@ -247,7 +238,7 @@ var (
 // patient/sample; resourceID (optional) to one resource. The rows keep
 // their url in every projection, for writeResourcePage to sort by.
 func (s Server) fetchResourceData(r *http.Request, lvl resourceDataLevel, studyID, id string) ([]ResourceData, error) {
-	projection := ProjectionParam(r)
+	projection := core.ProjectionOf(r)
 	where := []string{"d.study_id = {study:String}"}
 	p := ch.Params{"study": studyID}
 	if id != "" {
@@ -326,7 +317,7 @@ func (s Server) writeResourceData(w http.ResponseWriter, r *http.Request, levels
 // reads its levels apart, and DETAILED drops rows without a definition after
 // reading. ResourceDataSortBy's ResourceId sorts by the resourceId field.
 func writeResourcePage(w http.ResponseWriter, r *http.Request, rows []ResourceData) {
-	id := ProjectionParam(r) == "ID"
+	id := core.ProjectionOf(r) == "ID"
 	keyed := core.ClaimKeyedPage(r)
 	if keyed == nil {
 		if id {

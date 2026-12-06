@@ -98,7 +98,7 @@ func (s Server) significantCopyNumberRegions(w http.ResponseWriter, r *http.Requ
 	}
 	where := "study_id = {study:String}"
 	p := ch.Params{"study": studyID}
-	projection := studies.ProjectionParam(r)
+	projection := core.ProjectionOf(r)
 	if projection == "META" {
 		s.writeTotalCount(w, r, "SELECT count() AS n FROM gistic WHERE "+where, p)
 		return
@@ -168,7 +168,7 @@ func (s Server) significantlyMutatedGenes(w http.ResponseWriter, r *http.Request
 	}
 	where := "study_id = {study:String}"
 	p := ch.Params{"study": studyID}
-	if studies.ProjectionParam(r) == "META" {
+	if core.ProjectionOf(r) == "META" {
 		s.writeTotalCount(w, r, "SELECT count() AS n FROM mutsig WHERE "+where, p)
 		return
 	}
