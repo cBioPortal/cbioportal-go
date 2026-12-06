@@ -836,6 +836,31 @@ func TestContractCustomDataBinCountsUnknownAttribute(t *testing.T) {
 	}
 }
 
+// GenericAssayServiceImpl.fetchGenericAssayData throws an
+// IllegalArgumentException ("Sample IDs for MolecularProfileId ... are null")
+// for a profile id that does not exist, so Java answers 500 whether the
+// unknown id comes alone or with good ones. go skips what is not a generic
+// assay profile and answers for the rest.
+func TestContractGenericAssayDataUnknownProfile(t *testing.T) {
+	requireAPI(t)
+	const good = `"study_es_0_mutational_signature"`
+	ask := func(profiles string) string {
+		resp, b := rawDo(t, "POST", "/api/generic_assay_data/fetch",
+			`{"molecularProfileIds":[`+profiles+`],"genericAssayStableIds":["confidence_1"]}`)
+		if resp.StatusCode != http.StatusOK {
+			t.Fatalf("%s: %d %s, want 200", profiles, resp.StatusCode, b)
+		}
+		return strings.TrimSpace(string(b))
+	}
+	want := ask(good)
+	if want == "[]" || want == "" {
+		t.Fatalf("no data for %s", good)
+	}
+	wantEq(t, ask(`"no_such_profile"`), "[]")
+	wantEq(t, ask(good+`,"no_such_profile"`), want)
+	wantEq(t, ask(`"study_es_0_mutations"`), "[]")
+}
+
 // BasicDataBinner bins ids that are not custom charts as clinical attributes.
 // The not-ready-yet endpoint answers the clinical bins; the legacy path
 // /api/custom-data-bin-counts/fetch answers an empty body, as before.
