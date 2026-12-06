@@ -203,15 +203,24 @@ func (s Server) filterWhere(a *core.SQLArgs, f studyViewFilter) string {
 	}
 	preds = append(preds, c.sampleTreatments(f.SampleTreatmentFilters)...)
 	for _, g := range mergeDataFilters(f.GenomicDataFilters, func(g *genomicDataFilter) *[]dataFilterValue { return &g.Values }) {
+		if len(g.Values) == 0 {
+			continue
+		}
 		preds = append(preds, c.genomicData(g))
 	}
 	for _, g := range mergeDataFilters(f.GenericAssayDataFilters, func(g *genericAssayDataFilter) *[]dataFilterValue { return &g.Values }) {
+		if len(g.Values) == 0 {
+			continue
+		}
 		preds = append(preds, c.genericAssayData(g))
 	}
 	for _, g := range f.GenericAssaySelectionFilters {
 		preds = append(preds, c.genericAssaySelection(g)...)
 	}
 	for _, cd := range mergeDataFilters(f.ClinicalDataFilters, func(c *clinicalDataFilter) *[]dataFilterValue { return &c.Values }) {
+		if len(cd.Values) == 0 {
+			continue
+		}
 		preds = append(preds, c.clinicalData(cd))
 	}
 	for _, e := range f.ClinicalEventFilters {

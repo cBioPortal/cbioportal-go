@@ -1,8 +1,10 @@
 package contract
 
-import "maps"
-
-import "testing"
+import (
+	"maps"
+	"slices"
+	"testing"
+)
 
 // Study-view filter contracts: every StudyViewFilter sub-filter narrows the
 // sample set, and a chart's own filter is ignored when computing its counts.
@@ -224,4 +226,25 @@ func TestContractComputedClinicalAttributes(t *testing.T) {
 	if len(valueCounts(d, "MUTATION_COUNT")) == 0 {
 		t.Errorf("MUTATION_COUNT missing: %v", d)
 	}
+}
+
+// A clinical, genomic or generic assay data filter without values adds no
+// condition (StudyViewFilterFactory drops it).
+func TestContractFilterEmptyValuesAddNoCondition(t *testing.T) {
+	requireAPI(t)
+	all := filteredCount(t, es0(nil))
+	empty := []map[string]any{}
+	for name, extra := range map[string]map[string]any{
+		"clinical":            {"clinicalDataFilters": []map[string]any{{"attributeId": "OS_STATUS", "values": empty}}},
+		"clinical, no values": {"clinicalDataFilters": []map[string]any{{"attributeId": "OS_STATUS"}}},
+		"genomic": {"genomicDataFilters": []map[string]any{{
+			"hugoGeneSymbol": "BRCA1", "profileType": "mutations", "values": empty}}},
+		"generic assay": {"genericAssayDataFilters": []map[string]any{{
+			"stableId": "17-AAG", "profileType": "treatment_ic50", "values": empty}}},
+	} {
+		t.Run(name, func(t *testing.T) { wantEq(t, filteredCount(t, es0(extra)), all) })
+	}
+	f := es0(map[string]any{"clinicalDataFilters": append(slices.Clone(livingFilter),
+		map[string]any{"attributeId": "OS_MONTHS", "values": empty})})
+	wantEq(t, filteredCount(t, f), 723)
 }

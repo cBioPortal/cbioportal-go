@@ -22,17 +22,17 @@ them, go answers as Java does.
 Every fix and every added parameter is listed here, most with a test that
 keeps it working.
 
-**Summary.** The page has 102 entries:
+**Summary.** The page has 103 entries:
 
 | What go does | Entries | Meaning |
 |---|---|---|
-| Copied | 57 | go does the same thing as Java, on purpose. |
+| Copied | 58 | go does the same thing as Java, on purpose. |
 | Fixed in go | 33 | Java gives an error or wrong data, or ignores a paging or sorting parameter, and go gives the right answer. |
 | Added in go | 1 | go accepts a parameter that Java's endpoint does not have, so Java ignores it. Without the parameter, go answers as Java does. |
 | Can't match | 10 | Java gives a random or changing answer, so go cannot give the same one. |
 | Does not apply | 1 | The quirk has no counterpart in go. |
 
-A test checks 55 of the 57 copied entries. The two without a test are the
+A test checks 56 of the 58 copied entries. The two without a test are the
 mutation's genome build, which comes from production's data, and the
 marker a failed study export writes, which would need an export that fails.
 
@@ -260,6 +260,7 @@ asks every crawler to stay away and the sitemaps answer 404, whatever
 | Some study-view endpoints check the filter first. The filter must have `studyIds` or `sampleIdentifiers`, not both, and the list must not be empty. Otherwise the answer is a 400, such as "eitherSampleIdentifiersOrStudyIdsPresent must be true". The column-store endpoints that check are `sample-lists-counts`, `molecular-profile-sample-counts`, `structuralvariant-genes`, `clinical-event-type-counts`, the violin plots and the treatment counts. The older endpoints always check, and name the filter `interceptedStudyViewFilter` in the message. They are every `/api/legacy/` study-view endpoint, `structuralvariant-counts`, `clinical-data-table` and `treatments/patient` and `treatments/sample`. | `@Valid` StudyViewFilter (`isEitherSampleIdentifiersOrStudyIdsPresent`, `@Size(min = 1)`) | Copied. | TestContractStudyViewFilterValidation, TestReadStudyViewFilter |
 | A numerical filter whose bins together cover every number, such as `{"end": 0.75}, {"start": 0.75, "end": 1}, {"start": 1}`, selects the wrong samples. Without NA it also selects the samples that have no number (NA). With NA also selected it selects only the NA samples. For example, CT_SIZE on luad_mskcc_2020 gives 604 samples instead of 600, and with NA gives 4 instead of 604. Java's own `/api/legacy/` endpoints give 600 and 604. | DataFilterUtil.mergeDataFilters joins the bins into one range with neither start nor end. The mapper's applyNumericalDataFilter then adds no condition, and StudyViewFilterContext.isCategoricalClinicalDataFilter, seeing that empty range first, takes the filter as categorical when its last value is NA. | Fixed in go. go keeps such a filter's bins, so it selects the samples in the bins, and NA when NA is selected, as the legacy endpoints do. | TestContractFilterClinicalNumericWholeRange, TestMergeDataFilters, known.go |
 | A filter value can be a bare string: `"values": ["OS"]` means `"values": [{"value": "OS"}]`. | DataFilterValue(String) constructor, used by Jackson | Copied. | TestDataFilterValueBareString |
+| A clinical, genomic or generic assay data filter with no values, or with an empty list of values, selects nothing in its own right: the filter is dropped, and every sample passes. | StudyViewFilterFactory drops these filters | Copied. | TestContractFilterEmptyValuesAddNoCondition |
 | The `/api/legacy/` gene tables (`mutated-genes`, `cna-genes`, `structuralvariant-genes`) have no `numberOfAlteredCasesOnPanel`, and their `matchingGenePanelIds` lists only real gene panels. A whole-exome study lists none, where the column-store tables list `WES`. | legacy ProfiledCasesCounter | Copied. | TestLegacyGeneCounts |
 | `negateFilters` is accepted and then ignored. | ColumnarStoreStudyViewController.fetchFilteredSamples | Copied. | TestContractFilteredSamplesNegateFiltersIgnored |
 | `genomic-data-counts` reports one NA ("not available") count, attached to one gene. It equals the filtered samples minus that gene's counts. | ClickhouseGenomicDataMapper.getCNACounts | Copied. go attaches it to the first gene. Java picks a gene at random (see [Nondeterminism](#nondeterminism)). | TestContractGenomicDataCountsNA |
