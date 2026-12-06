@@ -61,7 +61,6 @@ var (
 	isLegacyStudies                  = pathIs(`^/api/legacy/studies(/[^/]+)?$`)
 	isStudyClinical                  = pathIs(`^/api/studies/[^/]+/clinical-data$`)
 	isStudiesFetch                   = pathIs(`^/api/studies/fetch$`)
-	isKeywordList                    = pathIs(`^/api/(samples|patients)$`)
 	isClinicalTable                  = pathIs(`^/api/clinical-data-table/fetch$`)
 	isProfileSamples                 = pathIs(`^/api/molecular-profile-sample-counts/fetch$`)
 	isCaseListCounts                 = pathIs(`^/api/sample-lists-counts/fetch$`)
@@ -576,9 +575,15 @@ var expectations = []expectation{
 	},
 	{
 		match: func(m, p string, q url.Values, b string) bool {
-			return m == "GET" && isKeywordList(p) && q.Has("keyword") && q.Has("pageSize")
+			return m == "GET" && p == "/api/samples" && q.Has("keyword") && q.Has("pageSize")
 		},
-		options: `known="a sample or patient id in several studies ties in the keyword order, which Java leaves unspecified, so the page boundary picks either"`,
+		options: `sortvalues=sampleId known-if-same-sort-values="a sample id in several studies ties in the keyword order, which Java leaves unspecified, so the page boundary picks either study's sample; the sample ids on the page are the same"`,
+	},
+	{
+		match: func(m, p string, q url.Values, b string) bool {
+			return m == "GET" && p == "/api/patients" && q.Has("keyword") && q.Has("pageSize")
+		},
+		options: `sortvalues=patientId known-if-same-sort-values="a patient id in several studies ties in the keyword order, which Java leaves unspecified, so the page boundary picks either study's patient; the patient ids on the page are the same"`,
 	},
 	{
 		match: func(m, p string, q url.Values, b string) bool {
