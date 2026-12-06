@@ -69,3 +69,28 @@ func TestContractEnrichmentsZeroGroups(t *testing.T) {
 	post(t, "/api/expression-enrichments/fetch", json.RawMessage(one), &d)
 	wantEq(t, len(d), 0)
 }
+
+// GroupFilter wants at least two groups, each with at least one sample. The
+// legacy endpoint names the filter's attribute and reports an empty group
+// first; the column-store endpoint (/api/not-ready-yet/) names the field and
+// reports the group count first.
+func TestContractClinicalDataEnrichmentsGroupCount(t *testing.T) {
+	requireAPI(t)
+	group := `{"name":"a","sampleIdentifiers":[{"studyId":"study_es_0","sampleId":"TCGA-A2-A04P-01"}]}`
+	empty := `{"name":"b","sampleIdentifiers":[]}`
+	const legacy, columnStore = "/api/clinical-data-enrichments/fetch", "/api/not-ready-yet/clinical-data-enrichments/fetch"
+	const few = " size must be between 2 and 2147483647"
+	const sample = " size must be between 1 and 10000000"
+	for _, c := range []struct{ path, body, msg string }{
+		{legacy, `{"groups":[]}`, "interceptedGroupFilter" + few},
+		{legacy, `{"groups":[` + group + `]}`, "interceptedGroupFilter" + few},
+		{legacy, `{"groups":[` + empty + `]}`, "interceptedGroupFilter" + sample},
+		{legacy, `{"groups":[` + group + `,` + empty + `]}`, "interceptedGroupFilter" + sample},
+		{columnStore, `{"groups":[]}`, "groups" + few},
+		{columnStore, `{"groups":[` + group + `]}`, "groups" + few},
+		{columnStore, `{"groups":[` + empty + `]}`, "groups" + few},
+		{columnStore, `{"groups":[` + group + `,` + empty + `]}`, "groups[1].sampleIdentifiers" + sample},
+	} {
+		wantError(t, "POST", c.path, c.body, http.StatusBadRequest, c.msg)
+	}
+}

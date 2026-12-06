@@ -22,17 +22,17 @@ them, go answers as Java does.
 Every fix and every added parameter is listed here, most with a test that
 keeps it working.
 
-**Summary.** The page has 128 entries:
+**Summary.** The page has 129 entries:
 
 | What go does | Entries | Meaning |
 |---|---|---|
-| Copied | 70 | go does the same thing as Java, on purpose. |
+| Copied | 71 | go does the same thing as Java, on purpose. |
 | Fixed in go | 46 | Java gives an error or wrong data, or ignores a paging or sorting parameter, and go gives the right answer. |
 | Added in go | 1 | go accepts a parameter that Java's endpoint does not have, so Java ignores it. Without the parameter, go answers as Java does. |
 | Can't match | 10 | Java gives a random or changing answer, so go cannot give the same one. |
 | Does not apply | 1 | The quirk has no counterpart in go. |
 
-A test checks 68 of the 70 copied entries. The two without a test are the
+A test checks 69 of the 71 copied entries. The two without a test are the
 mutation's genome build, which comes from production's data, and the
 marker a failed study export writes, which would need an export that fails.
 
@@ -295,6 +295,7 @@ asks every crawler to stay away and the sitemaps answer 404, whatever
 | Structural variant pair counts add gene2's panels to gene1's panel list, which later pairs share. So later pairs report extra panels and more profiled cases. | ProfiledCasesCounter.getGenePanelsForAlterationCount | Fixed in go. go reports each pair's own panels. | corpus `sv-counts-msk`, known.go |
 | A numeric filter on a patient-level generic assay profile is ignored. | column-store study-view filter; fixtures | Fixed in go. go filters by patient. | — |
 | Categorical enrichments of a patient-level profile give a 500. | GenericAssayEnrichmentController; fixtures | Fixed in go. go answers with the enrichment. | TestContractGenericAssayCategoricalEnrichmentPatientLevelHLA |
+| `clinical-data-enrichments` with fewer than two groups gives a 400: "interceptedGroupFilter size must be between 2 and 2147483647", or "groups size must be between 2 and 2147483647" on the column-store address `/api/not-ready-yet/`. When a group also has no samples, the two controllers disagree on which problem comes first. The legacy one reports the empty group, the column-store one the group count. | GroupFilter (`@Size(min = 2)` on its groups) | Copied. | TestContractClinicalDataEnrichmentsGroupCount |
 | The `enrichmentType` parameter of `expression-enrichments`, `generic-assay-enrichments` and `alteration-enrichments` must be exactly `SAMPLE` or `PATIENT` (spaces around it are trimmed, and a blank value means `SAMPLE`). Any other value, including `sample` in lower case, gives a 400 type mismatch that names the value. Spring converts the parameter before it checks the body, so on `alteration-enrichments` the 400 also hides an unreadable or empty body. | Spring's enum conversion (EnrichmentType) | Copied. | TestContractEnrichmentTypeEnum |
 | `expression-enrichments` and `generic-assay-enrichments` with an empty group list answer 404 with the empty object `{}`, because Java takes the first profile id of an empty set. `alteration-enrichments` with an empty `molecularProfileCasesGroupFilter` gives a 400 ("molecularProfileCasesGroupFilter size must be between 1 and 10000000"). | ExpressionEnrichmentController (NoSuchElementException), MolecularProfileCasesGroupAndAlterationTypeFilter | Copied. | TestContractEnrichmentsZeroGroups |
 | Namespace attributes are read from one record per table and study, picked at random. | NamespaceMapper | Fixed in go. go reads every record. | TestContractNamespaceAttributes |

@@ -55,6 +55,11 @@ const (
 	levelConflicting
 )
 
+// msgGroupsSize is the @Size(min = 2) violation message of GroupFilter's groups.
+func msgGroupsSize(name string) string {
+	return name + " size must be between 2 and " + strconv.Itoa(math.MaxInt32)
+}
+
 // clinicalDataEnrichmentsFetch ports ClinicalDataEnrichmentController and
 // ClinicalDataEnrichmentUtil: groups keep their resolvable samples and empty
 // groups are dropped; attributes are deduplicated by id and patient flag (the
@@ -74,6 +79,14 @@ func (s Server) clinicalDataEnrichmentsFetch(w http.ResponseWriter, r *http.Requ
 	// attribute's test by the groups with values for it; the legacy one by
 	// the groups with samples.
 	columnStore := core.IsNotReadyYetAlias(r)
+	// GroupFilter's @Size(min = 2) on the groups and @Size(min = 1) on each
+	// group's samples: the column-store controller reports the groups first,
+	// the legacy one the samples first.
+	tooFewGroups := f.Groups != nil && len(f.Groups) < 2
+	if columnStore && tooFewGroups {
+		core.WriteError(w, http.StatusBadRequest, msgGroupsSize("groups"))
+		return
+	}
 	for i, g := range f.Groups {
 		if g.SampleIdentifiers != nil && len(g.SampleIdentifiers) == 0 {
 			msg := core.MsgListSize("interceptedGroupFilter")
@@ -83,6 +96,10 @@ func (s Server) clinicalDataEnrichmentsFetch(w http.ResponseWriter, r *http.Requ
 			core.WriteError(w, http.StatusBadRequest, msg)
 			return
 		}
+	}
+	if tooFewGroups {
+		core.WriteError(w, http.StatusBadRequest, msgGroupsSize("interceptedGroupFilter"))
+		return
 	}
 
 	out := []ClinicalDataEnrichment{}
