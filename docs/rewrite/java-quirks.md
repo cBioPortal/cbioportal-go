@@ -22,17 +22,17 @@ them, go answers as Java does.
 Every fix and every added parameter is listed here, most with a test that
 keeps it working.
 
-**Summary.** The page has 146 entries:
+**Summary.** The page has 147 entries:
 
 | What go does | Entries | Meaning |
 |---|---|---|
-| Copied | 81 | go does the same thing as Java, on purpose. |
+| Copied | 82 | go does the same thing as Java, on purpose. |
 | Fixed in go | 53 | Java gives an error or wrong data, or ignores a paging or sorting parameter, and go gives the right answer. |
 | Added in go | 1 | go accepts a parameter that Java's endpoint does not have, so Java ignores it. Without the parameter, go answers as Java does. |
 | Can't match | 10 | Java gives a random or changing answer, so go cannot give the same one. |
 | Does not apply | 1 | The quirk has no counterpart in go. |
 
-A test checks 79 of the 81 copied entries. The two without a test are the
+A test checks 80 of the 82 copied entries. The two without a test are the
 mutation's genome build, which comes from production's data, and the
 marker a failed study export writes, which would need an export that fails.
 
@@ -239,6 +239,7 @@ asks every crawler to stay away and the sitemaps answer 404, whatever
 | The patient keyword search is case-sensitive, and `_` matches any single character. | PatientMapper on ClickHouse | Copied. | TestContractPatientKeywordLike |
 | Clinical attribute counts count rows. A patient attribute is counted once for each selected sample of that patient. | ClinicalAttributeMapper.getClinicalAttributeCountsBySampleIds | Copied. | TestContractClinicalAttributeCountsPerSample |
 | The clinical table's search is case-sensitive. | ClinicalDataMapper.searchedAttributeData | Copied. | TestContractClinicalDataTablePages |
+| The clinical table sorted by a text attribute puts the samples without a value first in ascending order and last in descending order. A NUMBER attribute puts them last either way. | ClinicalDataMapper `sortAttributeData`: the left join fills a missing text value with the empty string, while `toFloat64OrNull` keeps NULL | Copied. | TestContractClinicalDataTableMissingStringValue |
 | `POST /api/clinical-data/fetch` without `identifiers` fails with a 500: the controller reads the identifiers of a filter that has none. | ClinicalDataController.fetchClinicalData | Fixed in go. go answers with an empty list. | TestClinicalDataFetchWithoutIdentifiers, known.go |
 | The clinical table fails with a 500 when `sortBy` is not an attribute. | StudyViewController clinical table; fixtures | Fixed in go. go answers with the table. | — |
 | A samples or patients filter with a unique key that is not base64 (`bogus`, `!!!!`) fails with a 500 and Spring's error body. The JDK's strict decoder throws while the request interceptor reads the keys. A key that decodes but has no `:` is skipped. | UniqueKeyExtractor.extractUniqueKeys, Encoder.decodeBase64 | Copied. | TestContractFetchUniqueKeysDecoding, TestAnyUndecodableKey |

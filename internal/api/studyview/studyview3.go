@@ -398,7 +398,8 @@ type sampleClinicalDataCollection struct {
 // StudyViewController does: samples whose sample or patient attribute values
 // or ids contain searchTerm (case-sensitively, LIKE wildcards included),
 // ordered by sampleId, patientId or an attribute (numerically for NUMBER
-// attributes, samples without a value last), then paged.
+// attributes, samples without a value last; for other attributes they come
+// first in ascending order), then paged.
 func (s Server) clinicalDataTableFetch(w http.ResponseWriter, r *http.Request) {
 	var f studyViewFilter
 	core.ReadBody(r, &f)
@@ -466,8 +467,10 @@ func (s Server) clinicalDataTableFetch(w http.ResponseWriter, r *http.Request) {
 			"SELECT study_id AS studyId, sample_id AS sampleId, patient_id AS patientId FROM (%s) "+
 				"ORDER BY patient_id %s, sample_id ASC LIMIT %d OFFSET %d", inner, dir, pageSize, offset)
 	default:
-		// Samples without the attribute sort last; NUMBER attributes sort
-		// numerically (non-numbers as missing), as ClinicalDataMapper does.
+		// NUMBER attributes sort numerically (non-numbers as missing) and
+		// samples without a value last. For any other attribute the left
+		// join of ClinicalDataMapper's sort data gives a sample without a
+		// value the empty string, so it sorts as the smallest text.
 		patientLevel, err := s.attrIsPatientLevel(f.studyIDs(), sortBy)
 		if err != nil {
 			core.Fail(w, r, err)
@@ -482,15 +485,15 @@ func (s Server) clinicalDataTableFetch(w http.ResponseWriter, r *http.Request) {
 		if patientLevel {
 			view, keyCol = "clinical_patient", "patient_id"
 		}
-		sortExpr := "v.sortval"
+		sortExpr := "if(v.present = 1, v.sortval, '')"
 		if numeric {
-			sortExpr = "toFloat64OrNull(v.sortval)"
+			sortExpr = "if(v.present = 1, toFloat64OrNull(v.sortval), NULL)"
 		}
 		pageSQL = fmt.Sprintf(
 			"SELECT study_id AS studyId, sample_id AS sampleId, patient_id AS patientId FROM (%s) AS s "+
 				"LEFT JOIN (SELECT study_id, %s, any(attr_value) AS sortval, 1 AS present FROM %s WHERE attr_id = %s GROUP BY study_id, %s) AS v "+
 				"ON s.study_id = v.study_id AND s.%s = v.%s "+
-				"ORDER BY if(v.present = 1, %s, NULL) %s NULLS LAST, sample_id ASC LIMIT %d OFFSET %d",
+				"ORDER BY %s %s NULLS LAST, sample_id ASC LIMIT %d OFFSET %d",
 			inner, keyCol, view, args.Str(sortBy), keyCol, keyCol, keyCol, sortExpr, dir, pageSize, offset)
 	}
 
