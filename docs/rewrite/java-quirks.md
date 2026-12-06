@@ -22,17 +22,17 @@ them, go answers as Java does.
 Every fix and every added parameter is listed here, most with a test that
 keeps it working.
 
-**Summary.** The page has 107 entries:
+**Summary.** The page has 116 entries:
 
 | What go does | Entries | Meaning |
 |---|---|---|
-| Copied | 59 | go does the same thing as Java, on purpose. |
-| Fixed in go | 36 | Java gives an error or wrong data, or ignores a paging or sorting parameter, and go gives the right answer. |
+| Copied | 62 | go does the same thing as Java, on purpose. |
+| Fixed in go | 42 | Java gives an error or wrong data, or ignores a paging or sorting parameter, and go gives the right answer. |
 | Added in go | 1 | go accepts a parameter that Java's endpoint does not have, so Java ignores it. Without the parameter, go answers as Java does. |
 | Can't match | 10 | Java gives a random or changing answer, so go cannot give the same one. |
 | Does not apply | 1 | The quirk has no counterpart in go. |
 
-A test checks 57 of the 59 copied entries. The two without a test are the
+A test checks 60 of the 62 copied entries. The two without a test are the
 mutation's genome build, which comes from production's data, and the
 marker a failed study export writes, which would need an export that fails.
 
@@ -85,10 +85,11 @@ A few more terms used below:
 
 ## What go fixes
 
-This table collects all 39 fixes in one place. It shows what a client gets
+This table collects all 42 fixes in one place (the two trailing-slash
+entries share a row). It shows what a client gets
 from go that it would not get from Java. Most fixes are in the API. The
-last three are in the importer: go keeps data that Java throws away, or
-stores less where Java stores empty rows.
+last four are in the importer: go keeps data that Java throws away or
+refuses, or stores less where Java stores empty rows.
 
 | Area | Java | go |
 |---|---|---|
@@ -131,6 +132,8 @@ stores less where Java stores empty rows.
 | Clinical data enrichments (`/api/not-ready-yet/clinical-data-enrichments/fetch`) for a categorical attribute that some of the groups' studies store per patient and others per sample | Java matches every value to its patient and then to each of the patient's samples in the group, so a sample's value counts once for every sample its patient has there. A patient with two samples counts twice, which inflates the score and the p-value. | go counts each sample's value once, as Java's older `/api/clinical-data-enrichments/fetch` does. |
 | Import: `clinical_data_derived` | Java stores a row for every attribute and case, even empty ones. | go stores only real values. The API answers the same. |
 | Import: timeline rows | Java drops rows for patients not in the study, and rows with more fields than the header. | go keeps them. |
+| Import: a study with `add_global_case_list: true` and a case list of its own named `<study>_all` | The import stops, because the stable id is already taken. | go keeps the study's own list and adds no second copy. |
+| Import: a copy-number segment whose start is not below its end | Java skips a single-base segment with a warning. | go keeps it. |
 
 ## What go adds
 
