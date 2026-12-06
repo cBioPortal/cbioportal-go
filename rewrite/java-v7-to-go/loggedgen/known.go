@@ -59,6 +59,7 @@ var (
 	isMutationsFetch                 = pathIs(`^/api/(legacy/)?mutations/fetch$`)
 	isDataBinCounts                  = pathIs(`^/api/(legacy/)?(genomic|generic-assay)-data-bin-counts/fetch$`)
 	isAltEnrichments                 = pathIs(`^/api/(legacy/)?alteration-enrichments/fetch$`)
+	isAlterationGeneTable            = pathIs(`^/api/(legacy/)?(mutated|cna|structuralvariant)-genes/fetch$`)
 	isEntityClinical                 = pathIs(`^/api/studies/[^/]+/(patients|samples)/[^/]+/clinical-data$`)
 	isClinicalEvents                 = pathIs(`^/api/studies/[^/]+/(patients/[^/]+/)?clinical-events$`)
 	isLegacyPost                     = pathIs(`^/api/legacy/`)
@@ -209,6 +210,37 @@ func hasMultiAlterationGeneQuery(body string) bool {
 		for _, queries := range f.GeneQueries {
 			for _, q := range queries {
 				if len(q.Alterations) >= 2 {
+					return true
+				}
+			}
+		}
+	}
+	return false
+}
+
+// restrictsAlterationFilter reports a body whose alteration filter turns an
+// include flag off or a tier off: the alterationEventTypes of an enrichment
+// request, or the alterationFilter of a study view filter.
+func restrictsAlterationFilter(body string) bool {
+	top := bodyObject(body)
+	var raws []json.RawMessage
+	for _, o := range []map[string]json.RawMessage{top, studyViewFilterOf(body)} {
+		raws = append(raws, o["alterationEventTypes"], o["alterationFilter"])
+	}
+	for _, raw := range raws {
+		var f map[string]json.RawMessage
+		if json.Unmarshal(raw, &f) != nil {
+			continue
+		}
+		for k, v := range f {
+			if strings.HasPrefix(k, "include") && string(v) == "false" {
+				return true
+			}
+		}
+		var tiers map[string]bool
+		if json.Unmarshal(f["tiersBooleanMap"], &tiers) == nil {
+			for _, on := range tiers {
+				if !on {
 					return true
 				}
 			}
@@ -586,6 +618,12 @@ var expectations = []expectation{
 			return m == "POST" && isTreatmentRows(p) && strings.HasSuffix(p, "/patient") && studyCount(b) > 1
 		},
 		options: `known="Java's TreatmentServiceImpl groups samples by patient id alone, so a patient id used in two of the studies gets the other study's samples and is counted once; go keeps the studies apart (Fixed in go; docs/rewrite/java-quirks.md)"`,
+	},
+	{
+		match: func(m, p string, q url.Values, b string) bool {
+			return m == "POST" && (isAltEnrichments(p) || isAlterationGeneTable(p)) && restrictsAlterationFilter(b)
+		},
+		options: `known="Java applies the alteration filter's none-selected cases (no driver option, no tier) only when another option is partly selected, and otherwise returns every row; it drops copy-number events when a mutation status option is off; and an empty tier map without unknown tiers filters nothing. go keeps each flag in force, leaves copy-number events out of the mutation status filter, and with an empty tier map and no unknown tiers keeps the rows that have a tier (Fixed in go; docs/rewrite/java-quirks.md)"`,
 	},
 	{
 		match: func(m, p string, q url.Values, b string) bool {

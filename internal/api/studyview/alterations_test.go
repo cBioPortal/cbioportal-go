@@ -2,8 +2,38 @@ package studyview
 
 import (
 	"encoding/json"
+	"strings"
 	"testing"
+
+	"github.com/cbioportal/cbioportal-go/internal/api/core"
 )
+
+// An empty tier map selects all tiers, so leaving out unknown tiers keeps the
+// rows that have a tier. An all-false map with no unknown tiers keeps nothing.
+func TestTierClause(t *testing.T) {
+	no, yes := false, true
+	for _, c := range []struct {
+		name string
+		af   core.AlterationFilter
+		want string // exact clause, or "~" plus a part of it; "" for no clause
+	}{
+		{"default", core.AlterationFilter{}, ""},
+		{"empty map, unknown tiers", core.AlterationFilter{TiersBooleanMap: map[string]bool{}, IncludeUnknownTier: &yes}, ""},
+		{"empty map, no unknown tiers", core.AlterationFilter{TiersBooleanMap: map[string]bool{}, IncludeUnknownTier: &no}, "~driver_tiers_filter IS NOT NULL"},
+		{"all false, no unknown tiers", core.AlterationFilter{TiersBooleanMap: map[string]bool{"Class 1": false}, IncludeUnknownTier: &no}, "NULL"},
+		{"all false, unknown tiers", core.AlterationFilter{TiersBooleanMap: map[string]bool{"Class 1": false}}, "~driver_tiers_filter IS NULL"},
+		{"one tier, no unknown tiers", core.AlterationFilter{TiersBooleanMap: map[string]bool{"Class 1": true}, IncludeUnknownTier: &no}, "~driver_tiers_filter IN"},
+	} {
+		got := AlterationSQL{Filter: c.af, Args: core.NewArgs()}.driverClause()
+		if part, ok := strings.CutPrefix(c.want, "~"); ok {
+			if !strings.Contains(got, part) {
+				t.Errorf("%s: got %q, want it to contain %q", c.name, got, part)
+			}
+		} else if got != c.want {
+			t.Errorf("%s: got %q, want %q", c.name, got, c.want)
+		}
+	}
+}
 
 // The legacy gene tables list only real gene panels and have no
 // numberOfAlteredCasesOnPanel, as Java's legacy ProfiledCasesCounter.

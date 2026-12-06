@@ -152,10 +152,13 @@ func (a AlterationSQL) driverClause() string {
 			allTiers = false
 		}
 	}
-	// An absent, empty or all-true tier map selects all tiers.
+	// An absent, empty or all-true tier map selects all tiers; without
+	// unknown tiers, an empty map keeps the rows that have a tier.
 	unknownTier := core.IncludeFlag(af.IncludeUnknownTier)
 	switch {
 	case allTiers && unknownTier:
+	case allTiers && len(tiers) == 0:
+		out = append(out, "(driver_tiers_filter IS NOT NULL AND lower(driver_tiers_filter) NOT IN ('', 'na', 'unknown'))")
 	case len(tiers) == 0 && !unknownTier:
 		out = append(out, "NULL")
 	default:

@@ -486,6 +486,50 @@ func TestContractAlterationEnrichmentsProfiledPerGene(t *testing.T) {
 	}
 }
 
+// TestContractAlterationFilterTiers pins the tier flags of the alteration
+// filter. A tier map with every tier off and no unknown tiers keeps nothing.
+// An empty map means all tiers, so without unknown tiers it keeps only
+// rows that have a tier: never more than the default answer, and never
+// nothing at all just because the map is empty and unknown tiers are off.
+// Java answers every row for the empty map, and every row for an
+// all-off map unless another flag is partly set.
+func TestContractAlterationFilterTiers(t *testing.T) {
+	requireAPI(t)
+	var cs []map[string]any
+	for _, id := range []string{"TCGA-A1-A0SB-02", "TEST_SAMPLE_14", "TEST_SAMPLE_15", "TCGA-A1-A0SK-01", "TCGA-A2-A04P-01", "TCGA-A2-A0CM-01"} {
+		cs = append(cs, map[string]any{"caseId": id, "molecularProfileId": "study_es_0_mutations"})
+	}
+	fetch := func(filter map[string]any) map[string]int {
+		filter["mutationEventTypes"] = map[string]any{"any": true}
+		var d []struct {
+			HugoGeneSymbol string `json:"hugoGeneSymbol"`
+			Counts         []struct {
+				AlteredCount int `json:"alteredCount"`
+			} `json:"counts"`
+		}
+		post(t, "/api/alteration-enrichments/fetch?enrichmentType=SAMPLE", map[string]any{
+			"molecularProfileCasesGroupFilter": []map[string]any{{"name": "g", "molecularProfileCaseIdentifiers": cs}},
+			"alterationEventTypes":             filter,
+		}, &d)
+		out := map[string]int{}
+		for _, r := range d {
+			for _, c := range r.Counts {
+				out[r.HugoGeneSymbol] += c.AlteredCount
+			}
+		}
+		return out
+	}
+	all := fetch(map[string]any{})
+	noUnknown := fetch(map[string]any{"tiersBooleanMap": map[string]bool{}, "includeUnknownTier": false})
+	for gene, n := range noUnknown {
+		if n > all[gene] {
+			t.Errorf("%s: %d samples with an empty tier map and no unknown tiers, more than the default %d", gene, n, all[gene])
+		}
+	}
+	none := fetch(map[string]any{"tiersBooleanMap": map[string]bool{"Class 1": false}, "includeUnknownTier": false})
+	wantEq(t, len(none), 0)
+}
+
 // TestContractClinicalTableWithoutPageSize pins that the clinical table
 // without pageSize lists every sample. Java's default page size 0 means no
 // paging, but its paging cuts the list to 0 samples.
