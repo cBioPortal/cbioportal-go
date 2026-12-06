@@ -43,6 +43,8 @@ type filterProp struct {
 	// sizeMin / sizeMax are the @Size bounds; sized is false without one.
 	sizeMin, sizeMax int
 	sized            bool
+	// notNull is @NotNull: a missing or null value is a violation.
+	notNull bool
 }
 
 // filterSchema is one Java filter class.
@@ -98,6 +100,10 @@ func profilesOrIdentifiers(min int, order []string, extra ...filterProp) *filter
 var (
 	patientIdentifierSchema = &filterSchema{props: []filterProp{
 		{name: "patientId", kind: fString}, {name: "studyId", kind: fString}}}
+	// patientIdentifiersProp is the @Size(min = 1) list of patient identifiers
+	// of the survival and clinical event requests.
+	patientIdentifiersProp = filterProp{name: "patientIdentifiers", kind: fObjects, elem: patientIdentifierSchema,
+		sized: true, sizeMin: 1, sizeMax: MaxPageSize}
 	// ClinicalEventRequest; ClinicalEventData's clinicalEventId (a Long) is
 	// read as any scalar.
 	clinicalEventRequestSchema = &filterSchema{props: []filterProp{
@@ -174,19 +180,21 @@ var (
 	// List<SampleIdentifier>, the copy-number-segments/fetch body.
 	sampleIdentifierListSchema = &filterSchema{listOf: &filterSchema{props: []filterProp{
 		{name: "sampleId", kind: fString}, {name: "studyId", kind: fString}}}}
-	// SurvivalRequest; its violations are left to the handler.
+	// SurvivalRequest: a non-empty patient list (when present) and an
+	// attributeIdPrefix. Java reports one of several broken rules at random;
+	// go reports the first of order.
 	survivalRequestSchema = &filterSchema{props: []filterProp{
-		{name: "patientIdentifiers", kind: fObjects, elem: patientIdentifierSchema},
-		{name: "attributeIdPrefix", kind: fString},
+		patientIdentifiersProp,
+		{name: "attributeIdPrefix", kind: fString, notNull: true},
 		{name: "startEventRequestIdentifier", kind: fObject, elem: clinicalEventRequestIdentifierSchema},
 		{name: "endEventRequestIdentifier", kind: fObject, elem: clinicalEventRequestIdentifierSchema},
 		{name: "censoredEventRequestIdentifier", kind: fObject, elem: clinicalEventRequestIdentifierSchema},
-	}}
-	// ClinicalEventAttributeRequest; its violations are left to the handler.
+	}, order: []string{"patientIdentifiers", "attributeIdPrefix"}}
+	// ClinicalEventAttributeRequest: a non-empty patient list (when present).
 	clinicalEventAttributeRequestSchema = &filterSchema{props: []filterProp{
-		{name: "patientIdentifiers", kind: fObjects, elem: patientIdentifierSchema},
+		patientIdentifiersProp,
 		{name: "clinicalEventRequests", kind: fObjects, elem: clinicalEventRequestSchema},
-	}}
+	}, order: []string{"patientIdentifiers"}}
 	structuralVariantFilterSchema = func() *filterSchema {
 		s := profilesOrIdentifiers(0, []string{"eitherMolecularProfileIdsOrSampleMolecularIdentifiersPresent"},
 			sizedProp("entrezGeneIds", fInts, 0, MaxPageSize), filterProp{name: "structuralVariantQueries", kind: fAnyArray})
@@ -360,6 +368,9 @@ func (fs *filterSchema) violation(obj map[string]any) (string, string) {
 			continue
 		}
 		p := fs.prop(name)
+		if p != nil && p.notNull && obj[name] == nil {
+			return name, "must not be null"
+		}
 		arr, ok := obj[name].([]any)
 		if p == nil || !p.sized || !ok {
 			continue

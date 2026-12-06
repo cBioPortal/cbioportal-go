@@ -522,9 +522,9 @@ var contractRoutes = []contractRoute{
 	{method: "GET", pattern: "/api/studies/{studyId}/patients/{patientId}/clinical-events", params: paged(legacyProjection, clinicalEventSort)},
 	{method: "GET", pattern: "/api/studies/{studyId}/clinical-events", params: pagedMax(legacyProjection, clinicalEventSort, clinicalEventMaxPageSize)},
 	{method: "POST", pattern: "/api/clinical-events-meta/fetch", filter: clinicalEventAttributeRequestSchema,
-		intercepted: "interceptedClinicalEventAttributeRequest", unvalidated: true},
+		intercepted: "interceptedClinicalEventAttributeRequest"},
 	{method: "POST", pattern: "/api/survival-data/fetch", filter: survivalRequestSchema,
-		intercepted: "interceptedSurvivalRequest", unvalidated: true},
+		intercepted: "interceptedSurvivalRequest"},
 
 	// Resources, copy-number segments, significance lists.
 	{method: "GET", pattern: "/api/studies/{studyId}/samples/{sampleId}/resource-data", params: append([]Param{resourceIDParam}, paged(legacyProjection, resourceDataSortParam)...), metaUnsupported: true},
