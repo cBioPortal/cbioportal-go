@@ -261,9 +261,6 @@ func (c *corpus) study(s string) {
 		c.get(s+"/ga-data/"+id, "/api/generic-assay-data/"+id+"/generic-assay/"+q(stable)+"?projection=DETAILED")
 		c.post(s+"/ga-data-fetch/"+id, "/api/generic_assay_data/"+id+"/fetch", map[string]any{"sampleListId": s + "_all", "genericAssayStableIds": []string{stable}})
 		c.post(s+"/ga-meta-fetch/"+id, "/api/generic_assay_meta/fetch", map[string]any{"molecularProfileIds": []string{id}})
-		if strings.HasSuffix(id, "_gsva_scores") {
-			continue
-		}
 	}
 
 	// Group comparison: split samples into halves.
