@@ -73,8 +73,7 @@ func (o *oauth2Login) basicCheck(w http.ResponseWriter, r *http.Request) {
 	}
 	id := randomToken()
 	if err := o.put(r.Context(), sessionKey(id), sess, sessionTimeout); err != nil {
-		log.Printf("basic: saving session: %v", err)
-		http.Error(w, "login sessions unavailable", http.StatusServiceUnavailable)
+		sessionsUnavailable(w, "basic: saving session", err)
 		return
 	}
 	o.setCookie(w, r, sessionCookie, id, 0)

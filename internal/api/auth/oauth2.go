@@ -488,6 +488,13 @@ func (o *oauth2Login) middleware(next http.Handler) http.Handler {
 	})
 }
 
+// sessionsUnavailable logs err under what and answers 503: the login store
+// could not save or read a session.
+func sessionsUnavailable(w http.ResponseWriter, what string, err error) {
+	log.Printf("%s: %v", what, err)
+	http.Error(w, "login sessions unavailable", http.StatusServiceUnavailable)
+}
+
 func sessionKey(id string) string { return "session:" + id }
 func attemptKey(id string) string { return "attempt:" + id }
 
@@ -616,8 +623,7 @@ func (o *oauth2Login) authorize(w http.ResponseWriter, r *http.Request, reg *oau
 	}
 	id = randomToken()
 	if err := o.put(r.Context(), attemptKey(id), attempt, loginTimeout); err != nil {
-		log.Printf("oauth2: saving login: %v", err)
-		http.Error(w, "login sessions unavailable", http.StatusServiceUnavailable)
+		sessionsUnavailable(w, "oauth2: saving login", err)
 		return
 	}
 	o.setCookie(w, r, loginCookie, id, loginTimeout)

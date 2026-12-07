@@ -368,8 +368,7 @@ func (d *datProvider) download(w http.ResponseWriter, r *http.Request) {
 	}
 	state, err := d.begin(w, r)
 	if err != nil {
-		log.Printf("data access token: saving the download in progress: %v", err)
-		http.Error(w, "login sessions unavailable", http.StatusServiceUnavailable)
+		sessionsUnavailable(w, "data access token: saving the download in progress", err)
 		return
 	}
 	w.Header().Set("Location", d.authorizationURL(state))
