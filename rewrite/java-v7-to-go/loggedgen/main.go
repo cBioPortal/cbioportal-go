@@ -47,6 +47,44 @@ import (
 
 const timeLayout = "2006-01-02 15:04:05"
 
+// spareDraws is how many requests beyond its quota the sample draws for each
+// endpoint, to replace those that skip leaves out.
+const spareDraws = 30
+
+func queryOf(q string) string {
+	if q == "" {
+		return ""
+	}
+	return "?" + q
+}
+
+// keepQuota walks the drawn rows, in order within each stratum and endpoint,
+// and keeps the first quota rows that skip does not leave out. It returns the
+// kept rows and how many it left out while an endpoint still needed rows.
+func keepQuota[R any](rows []R, fields func(R) (quota uint64, endpoint, method, target, body string), api func(R) uint8) ([]R, int) {
+	var kept []R
+	skipped := 0
+	type key struct {
+		api      uint8
+		endpoint string
+	}
+	have := map[key]uint64{}
+	for _, r := range rows {
+		quota, endpoint, method, target, body := fields(r)
+		k := key{api(r), endpoint}
+		if have[k] >= quota {
+			continue
+		}
+		if skip(method, target, body) {
+			skipped++
+			continue
+		}
+		have[k]++
+		kept = append(kept, r)
+	}
+	return kept, skipped
+}
+
 func main() {
 	url := flag.String("url", os.Getenv("CLICKHOUSE_URL"), "ClickHouse holding the request log")
 	table := flag.String("table", "cbioportal_qc.logged_requests", "request log table")
@@ -94,7 +132,7 @@ func main() {
 	params := ch.Params{
 		"since": from.Unix(), "until": to, "servers": strings.Split(*servers, ","),
 		"apiServer": *apiServer, "apiStratum": *apiShare > 0, "maxBody": *maxBody,
-		"seed": *seed, "minPer": *minPer, "nAPI": nAPI, "nRest": *n - nAPI,
+		"seed": *seed, "minPer": *minPer, "spare": spareDraws, "nAPI": nAPI, "nRest": *n - nAPI,
 	}
 
 	// The window's replayable requests: successful GETs and POSTs to /api/
@@ -127,11 +165,11 @@ volume AS (
     SELECT api, endpoint, ` + weight + ` AS w, sum(` + weight + `) OVER (PARTITION BY api) AS total
     FROM pool GROUP BY api, endpoint
 )
-SELECT api, endpoint, method, path, query_string, body FROM (
+SELECT api, endpoint, method, path, query_string, body, quota FROM (
     SELECT c.*, row_number() OVER (PARTITION BY c.api, c.endpoint ORDER BY cityHash64(c.path, c.query_string, c.body, {seed:UInt64})) AS rn,
            greatest({minPer:UInt64}, toUInt64(round(v.w * if(c.api = 1, {nAPI:UInt64}, {nRest:UInt64}) / v.total))) AS quota
     FROM clean c JOIN volume v USING (api, endpoint)
-) WHERE rn <= quota
+) WHERE rn <= quota + {spare:UInt64}
 ORDER BY api, endpoint, rn`
 
 	type row struct {
@@ -141,6 +179,7 @@ ORDER BY api, endpoint, rn`
 		Path     string `json:"path"`
 		Query    string `json:"query_string"`
 		Body     string `json:"body"`
+		Quota    uint64 `json:"quota"`
 	}
 	type poolRow struct {
 		Server   string `json:"server_name"`
@@ -185,20 +224,12 @@ FROM pool GROUP BY server_name, endpoint`, params)
 		h.endpoints[s.Endpoint] = true
 		windowEndpoints[s.Endpoint] = true
 	}
-	// Requests too costly to replay every night (skip) are left out.
-	kept, skipped := rows[:0], 0
-	for _, r := range rows {
-		target := r.Path
-		if r.Query != "" {
-			target += "?" + r.Query
-		}
-		if skip(r.Method, target, r.Body) {
-			skipped++
-			continue
-		}
-		kept = append(kept, r)
-	}
-	rows = kept
+	// Requests too costly to replay every night (skip) are left out; the
+	// spare draws take their place, so an endpoint keeps its quota.
+	var skipped int
+	rows, skipped = keepQuota(rows, func(r row) (uint64, string, string, string, string) {
+		return r.Quota, r.Endpoint, r.Method, r.Path + queryOf(r.Query), r.Body
+	}, func(r row) uint8 { return r.API })
 	sampledEndpoints := map[string]bool{}
 	nFromAPI := 0
 	for _, r := range rows {

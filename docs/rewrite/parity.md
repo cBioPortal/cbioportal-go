@@ -122,6 +122,11 @@ too costly to replay every night:
   not have, such as `sampleIds` or `genes`, Java answers with nothing and
   go with the matrices.
 
+The sample draws 30 spare requests per endpoint and drops those that are
+left out, so an endpoint whose first draws are whole matrices still gets
+its share from its other requests. An endpoint that has only such requests
+in the window is not in the list.
+
 `-annotate` marks an existing list again with the current expectations,
 replacing earlier marks, and leaves out the requests now skipped. Compare against
 Java on www.cbioportal.org, with go serving a copy of production built by
