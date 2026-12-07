@@ -43,7 +43,10 @@ list of API requests to two servers and compares the responses.
   length, scalar fields such as totals and counts are equal, a table keyed
   by sample has the same number of keys, and every item has the same fields.
   It is for a paged list without a sort, where Java leaves which items fill
-  the page unspecified. Both options need bodies small enough to decode.
+  the page unspecified. It reads the bodies token by token and keeps only
+  the counts, the scalars and the distinct field sets, so it also works for
+  bodies too large to decode. `known-if-same-set` needs bodies small enough
+  to decode.
   Values inside lists are
   compared in order, and values inside an object keyed by sample are
   compared as a set.

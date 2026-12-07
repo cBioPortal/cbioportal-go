@@ -478,7 +478,7 @@ func compareResponses(rq request, ra, rb response, opts compareOptions) result {
 		res.Outcome, res.Known = known, rq.Opts.KnownIfSameSortValues
 	case rq.Opts.KnownIfSameSet != "" && ja != nil && jb != nil && sameSet(ja, jb, opts):
 		res.Outcome, res.Known = known, rq.Opts.KnownIfSameSet
-	case rq.Opts.KnownIfSameShape != "" && ja != nil && jb != nil && sameShape(ja, jb):
+	case rq.Opts.KnownIfSameShape != "" && sameShape(ra.reader(), rb.reader()):
 		res.Outcome, res.Known = known, rq.Opts.KnownIfSameShape
 	case rq.Opts.KnownIfNAMultiple != "" && naMultipleOnly(ja, jb, opts):
 		res.Outcome, res.Known = known, rq.Opts.KnownIfNAMultiple
