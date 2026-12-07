@@ -556,7 +556,13 @@ var expectations = []expectation{
 		match: func(m, p string, q url.Values, b string) bool {
 			return m == "GET" && isKeywordSorted(p) && q.Get("keyword") != "" && q.Get("sortBy") != ""
 		},
-		options: `known-if-same-set="Java ignores sortBy and direction in a keyword search (StudyMapper, GeneMapper, PatientMapper); go sorts the matches as asked, so the two answers hold the same items in another order"`,
+		optionsFor: func(q url.Values) string {
+			const reason = "Java ignores sortBy and direction in a keyword search (StudyMapper, GeneMapper, PatientMapper); go sorts the matches as asked"
+			if paged(q) {
+				return `known-if-same-shape="` + reason + `, so which matches fill a page differs; the pages have the same number of items and the same fields"`
+			}
+			return `known-if-same-set="` + reason + `, so the two answers hold the same items in another order"`
+		},
 	},
 	{
 		match: func(m, p string, q url.Values, b string) bool {

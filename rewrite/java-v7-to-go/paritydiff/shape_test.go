@@ -2,6 +2,7 @@ package main
 
 import (
 	"fmt"
+	"os"
 	"strings"
 	"testing"
 )
@@ -40,5 +41,46 @@ func TestKnownIfSameShapeAboveDecodeLimit(t *testing.T) {
 		if r := compareResponses(rq, ra, rb, defaultOptions()); r.Outcome != c.want {
 			t.Errorf("%s: %s %q, want %s", c.name, r.Outcome, r.Diffs, c.want)
 		}
+	}
+}
+
+func TestKnownIfSameShapeSparseFields(t *testing.T) {
+	for _, c := range []struct {
+		name, a, b, want string
+	}{
+		{"fields left out of some items", `[{"id":1,"keyword":"x"},{"id":2}]`, `[{"id":3},{"id":4,"keyword":"y"}]`, known},
+		{"a field no item has", `[{"id":1,"keyword":"x"},{"id":2}]`, `[{"id":3},{"id":4}]`, differs},
+		{"table values with sparse fields",
+			`{"t":{"k1":[{"a":1,"b":2}],"k2":[{"a":1}]}}`, `{"t":{"k3":[{"a":1}],"k4":[{"a":1,"b":2}]}}`, known},
+	} {
+		rq := request{Name: c.name, Opts: requestOptions{KnownIfSameShape: "x"}}
+		ra, rb := response{Status: 200, Body: []byte(c.a)}, response{Status: 200, Body: []byte(c.b)}
+		if r := compareResponses(rq, ra, rb, defaultOptions()); r.Outcome != c.want {
+			t.Errorf("%s: %s %q, want %s", c.name, r.Outcome, r.Diffs, c.want)
+		}
+	}
+}
+
+// TestSameShapeDumps checks a pair of dumped bodies named by SHAPE_DUMPS
+// (the paths of the A and the B file, comma-separated). It is skipped when
+// the variable is unset.
+func TestSameShapeDumps(t *testing.T) {
+	paths := os.Getenv("SHAPE_DUMPS")
+	if paths == "" {
+		t.Skip("SHAPE_DUMPS is not set")
+	}
+	a, b, _ := strings.Cut(paths, ",")
+	fa, err := os.Open(a)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer fa.Close()
+	fb, err := os.Open(b)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer fb.Close()
+	if !sameShape(fa, fb) {
+		t.Errorf("%s and %s do not have the same shape", a, b)
 	}
 }

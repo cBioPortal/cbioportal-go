@@ -6,27 +6,25 @@ import (
 	"fmt"
 	"io"
 	"reflect"
-	"sort"
-	"strings"
 )
 
 // shape summarizes a page without keeping its items: for a list, its length
-// and the distinct field sets of its items; for an object, the same for each
+// and the field names across its items; for an object, the same for each
 // of its list or table values, and the value of each scalar field. Reading
-// it takes memory in proportion to the number of distinct field sets, not to
+// it takes memory in proportion to the number of distinct field names, not to
 // the size of the body, so it also serves bodies too large to decode.
 type shape struct {
 	Kind   string // "list", "table" (an object keyed by sample), "object" or "scalar"
 	Count  int
-	Forms  map[string]bool
+	Forms  map[string]bool // the field names across the items
 	Scalar string
 	Fields map[string]shape
 }
 
 // sameShape reports whether A and B are pages of the same size and form:
 // lists have the same length, scalar fields (totals and counts) are equal,
-// a table keyed by sample has the same number of keys, and the items have
-// the same set of field sets. Which items fill the page may differ.
+// a table keyed by sample has the same number of keys, and the items hold
+// the same field names across them. Which items fill the page may differ.
 func sameShape(a, b io.Reader) bool {
 	sa, errA := readShape(a)
 	sb, errB := readShape(b)
@@ -64,11 +62,9 @@ func shapeOf(dec *json.Decoder, tok json.Token, top bool) (shape, error) {
 			if err != nil {
 				return s, err
 			}
-			form, err := formOf(dec, t)
-			if err != nil {
+			if err := addFields(dec, t, s.Forms); err != nil {
 				return s, err
 			}
-			s.Forms[form] = true
 			s.Count++
 		}
 		_, err := dec.Token()
@@ -93,76 +89,64 @@ func shapeOf(dec *json.Decoder, tok json.Token, top bool) (shape, error) {
 			}
 			continue
 		}
-		form, err := valueForm(dec, t)
-		if err != nil {
+		if err := addValueFields(dec, t, s.Forms); err != nil {
 			return s, err
 		}
-		s.Forms[form] = true
 		s.Count++
 	}
 	_, err := dec.Token()
 	return s, err
 }
 
-// formOf is the form of the item that starts with tok, consuming it: an
-// object's sorted keys, else its type.
-func formOf(dec *json.Decoder, tok json.Token) (string, error) {
+// addFields adds to set the field names of the item that starts with tok,
+// consuming it: an object's keys, else the item's type. Items of one list
+// leave out fields they have no value for, so the names are collected across
+// the items.
+func addFields(dec *json.Decoder, tok json.Token, set map[string]bool) error {
 	d, ok := tok.(json.Delim)
 	if !ok {
-		return fmt.Sprintf("%T", tok), nil
+		set["#"+fmt.Sprintf("%T", tok)] = true
+		return nil
 	}
 	if d == '[' {
-		return "[]", skipRest(dec)
+		set["#list"] = true
+		return skipRest(dec)
 	}
-	var keys []string
 	for dec.More() {
 		k, err := dec.Token()
 		if err != nil {
-			return "", err
+			return err
 		}
-		keys = append(keys, k.(string))
+		set[k.(string)] = true
 		v, err := dec.Token()
 		if err != nil {
-			return "", err
+			return err
 		}
 		if err := skipValue(dec, v); err != nil {
-			return "", err
+			return err
 		}
 	}
-	if _, err := dec.Token(); err != nil {
-		return "", err
-	}
-	sort.Strings(keys)
-	return "{" + strings.Join(keys, ",") + "}", nil
+	_, err := dec.Token()
+	return err
 }
 
-// valueForm is the form of a value of a table keyed by sample: the distinct
-// forms of a list's elements, else formOf.
-func valueForm(dec *json.Decoder, tok json.Token) (string, error) {
+// addValueFields adds the field names of a value of a table keyed by sample:
+// those of every element of a list, else those of the value itself.
+func addValueFields(dec *json.Decoder, tok json.Token, set map[string]bool) error {
 	if d, ok := tok.(json.Delim); !ok || d != '[' {
-		return formOf(dec, tok)
+		return addFields(dec, tok, set)
 	}
-	set := map[string]bool{}
 	for dec.More() {
 		t, err := dec.Token()
 		if err != nil {
-			return "", err
+			return err
 		}
-		f, err := formOf(dec, t)
-		if err != nil {
-			return "", err
+		if err := addFields(dec, t, set); err != nil {
+			return err
 		}
-		set[f] = true
 	}
-	if _, err := dec.Token(); err != nil {
-		return "", err
-	}
-	forms := make([]string, 0, len(set))
-	for f := range set {
-		forms = append(forms, f)
-	}
-	sort.Strings(forms)
-	return "[" + strings.Join(forms, ";") + "]", nil
+	_, err := dec.Token()
+	return err
 }
 
 // skipValue consumes the rest of the value that started with tok.

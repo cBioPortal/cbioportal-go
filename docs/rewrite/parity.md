@@ -41,9 +41,11 @@ list of API requests to two servers and compares the responses.
   unspecified. With `known-if-same-shape="..."`, a difference is expected
   only when both answers are pages of the same shape: lists have the same
   length, scalar fields such as totals and counts are equal, a table keyed
-  by sample has the same number of keys, and every item has the same fields.
-  It is for a paged list without a sort, where Java leaves which items fill
-  the page unspecified. It reads the bodies token by token and keeps only
+  by sample has the same number of keys, and the items hold the same field
+  names across them (an item may leave out a field that has no value, so
+  the names are collected over the whole list or table).
+  It is for a paged list without a sort, or a paged keyword search that Java
+  does not sort, where Java leaves which items fill the page unspecified. It reads the bodies token by token and keeps only
   the counts, the scalars and the distinct field sets, so it also works for
   bodies too large to decode. `known-if-same-set` needs bodies small enough
   to decode.
