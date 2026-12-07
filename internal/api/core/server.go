@@ -123,11 +123,16 @@ func NewState(c *ch.Client, o Options) *State {
 // frontend sends large POST bodies (e.g. patients/fetch with hundreds of
 // unique keys) gzip-compressed when enable_request_body_gzip_compression is on;
 // Spring decompresses these automatically, so we must too or the JSON decode
-// silently yields an empty filter.
+// silently yields an empty filter. A POST that says gzip but whose body is
+// not fails as in Java's RequestBodyGZipFilter, with Spring's 500.
 func GunzipBody(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Body != nil && strings.EqualFold(r.Header.Get("Content-Encoding"), "gzip") {
 			zr, err := gzip.NewReader(r.Body)
+			if err != nil && r.Method == http.MethodPost {
+				SpringError(w, r, http.StatusInternalServerError)
+				return
+			}
 			if err == nil {
 				r.Body = gzipBody{zr, r.Body}
 				r.Header.Del("Content-Encoding")

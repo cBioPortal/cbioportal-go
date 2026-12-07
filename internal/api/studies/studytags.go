@@ -46,19 +46,25 @@ func (s Server) studyTagsGet(w http.ResponseWriter, r *http.Request) {
 	core.WriteJSON(w, json.RawMessage(rows[0].Tags))
 }
 
-// studyTagsFetch — POST /api/studies/tags/fetch (body: study ids; an empty
-// list returns every study's tags). Studies without tags are absent.
+// studyTagsFetch — POST /api/studies/tags/fetch (body: study ids). Studies
+// without tags are absent. A body that is missing or null is Java's
+// malformed-payload 400 (the list is a required @RequestBody), and an empty
+// list answers an empty list: StudyMyBatisRepository returns before it
+// queries.
 func (s Server) studyTagsFetch(w http.ResponseWriter, r *http.Request) {
 	var ids []string
 	core.ReadBody(r, &ids)
-	where := ""
-	p := ch.Params{}
-	if len(ids) > 0 {
-		where = " WHERE study_id IN {ids:Array(String)}"
-		p["ids"] = ids
+	if ids == nil {
+		core.WriteError(w, http.StatusBadRequest, core.MsgBadJSON)
+		return
+	}
+	if len(ids) == 0 {
+		core.WriteJSON(w, []CancerStudyTags{})
+		return
 	}
 	rows, err := QueryView[studyTagsRow](s.CH,
-		"SELECT study_id AS studyId, tags FROM cancer_study_tags"+where+" ORDER BY study_id", p)
+		"SELECT study_id AS studyId, tags FROM cancer_study_tags WHERE study_id IN {ids:Array(String)} ORDER BY study_id",
+		ch.Params{"ids": ids})
 	if err != nil {
 		core.Fail(w, r, err)
 		return

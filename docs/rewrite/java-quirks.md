@@ -22,17 +22,17 @@ them, go answers as Java does.
 Every fix and every added parameter is listed here, most with a test that
 keeps it working.
 
-**Summary.** The page has 147 entries:
+**Summary.** The page has 149 entries:
 
 | What go does | Entries | Meaning |
 |---|---|---|
-| Copied | 83 | go does the same thing as Java, on purpose. |
+| Copied | 85 | go does the same thing as Java, on purpose. |
 | Fixed in go | 52 | Java gives an error or wrong data, or ignores a paging or sorting parameter, and go gives the right answer. |
 | Added in go | 1 | go accepts a parameter that Java's endpoint does not have, so Java ignores it. Without the parameter, go answers as Java does. |
 | Can't match | 10 | Java gives a random or changing answer, so go cannot give the same one. |
 | Does not apply | 1 | The quirk has no counterpart in go. |
 
-A test checks 81 of the 83 copied entries. The two without a test are the
+A test checks 83 of the 85 copied entries. The two without a test are the
 mutation's genome build, which comes from production's data, and the
 marker a failed study export writes, which would need an export that fails.
 
@@ -200,6 +200,7 @@ asks every crawler to stay away and the sitemaps answer 404, whatever
 | The API descriptions answer 406 ("not acceptable") when the request's `Accept` header rules out their format. For example, `Accept: application/json` on `/api/v3/api-docs.yaml` gets a 406. With no `Accept` header, or with `*/*`, they answer normally. | Spring content negotiation (springdoc's endpoints declare what they produce) | Copied. | TestOpenAPIDocsAccept |
 | Every answer carries Spring Security's default headers, including `Cache-Control: no-store`, so browsers cache nothing, not even images or the frontend's code. | Spring Security defaults | Copied, except that go lets browsers cache the frontend's code files, which are several MB. | TestSecurityHeaders, TestContractSecurityHeaders |
 | Java's request log records status 200 for a request that ends in a 500. It reads the status before the error page is written. | RequestLoggingFilter | Does not apply. go's access log records the real status. Lists of requests built from production's log may contain Java 500s marked as 200. | paritydiff `status` outcome |
+| A POST with `Content-Encoding: gzip` whose body is not gzip fails with Spring's 500, because the filter's `GZIPInputStream` throws. | RequestBodyGZipFilter, GzippedInputStreamRequestWrapper | Copied. go answers the same 500. It inflates a real gzip body whatever `enable_request_body_gzip_compression` says, where Java answers 500 for any gzip body when that property is off. | TestContractGzipBodyNotGzip |
 
 ## Studies
 
@@ -217,6 +218,7 @@ asks every crawler to stay away and the sitemaps answer 404, whatever
 | After the matches, a `/api/legacy/studies` keyword search adds the studies whose cancer type belongs to a matching primary site. A primary site is a top cancer type, right below `tissue`, such as Breast. It matches when its id or name contains the whole keyword, ignoring case. So `keyword=breast` also lists every breast cancer study, although no study name contains "breast" in lower case. The added studies come without resource counts and in the SUMMARY projection, also when the request asks for ID or DETAILED. META counts them. | StudyServiceImpl.findPrimarySiteMatchingStudies, CancerTypeServiceImpl.getPrimarySiteMap | Copied. Java lists the added studies in no set order; go lists them in import order. | TestContractLegacyStudiesPrimarySite, TestPrimarySite |
 | With paging, Java adds the primary-site studies of a keyword search to every page that has fewer matches than `pageSize`, and starts again from the first added study each time. Later pages repeat the same studies. | StudyServiceImpl.getAllStudies | Fixed in go. go cuts every page from one list: the matches, then the added studies. | TestContractLegacyStudiesPrimarySite |
 | The study list and `resourceCounts` include resources of other studies that share a resource id. | CancerStudyMapper joins `resource_definition` on `resource_id` only | Fixed in go. go counts only the study's own resources. | known.go, corpus `studies-summary` |
+| `POST /api/studies/tags/fetch` answers an empty list for an empty list of study ids, although the mapper alone would list every study's tags. A missing or null body is the malformed-payload 400. | StudyMyBatisRepository.getTagsForMultipleStudies, GlobalExceptionHandler | Copied. | TestContractStudyTagsFetchErrors |
 
 ## Genes
 
