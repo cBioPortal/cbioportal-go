@@ -222,7 +222,7 @@ func TestDATCallbackState(t *testing.T) {
 	}
 
 	// Logged in, but no download started.
-	c, _ := startDownload(t, portal)
+	startDownload(t, portal)
 	other := browser(t)
 	mustBody(t)(other.Get(portal.URL + "/"))
 	if st, body := callback(other, issueCode(p), "x"); st != http.StatusUnauthorized || body != "" {

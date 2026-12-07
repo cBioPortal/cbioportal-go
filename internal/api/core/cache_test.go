@@ -66,7 +66,8 @@ func TestRowTypeKey(t *testing.T) {
 	if a() == b() {
 		t.Errorf("two idRow types share the key %q", a())
 	}
-	if a() != a() || rowTypeKey[string]() != rowTypeKey[string]() {
+	first, second := a(), a()
+	if first != second || rowTypeKey[string]() != rowTypeKey[string]() {
 		t.Error("the same type got two keys")
 	}
 }
