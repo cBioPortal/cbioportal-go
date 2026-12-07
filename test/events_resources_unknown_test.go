@@ -33,12 +33,28 @@ func TestContractMutationCountsByPositionEmptyList(t *testing.T) {
 		"mutationPositionIdentifiers size must be between 1 and 10000000")
 }
 
-// Java throws a ResourceDefinitionNotFoundException that no handler maps, so
-// an unknown resource definition is a 500 there. go answers 404.
-func TestResourceDefinitionNotFound(t *testing.T) {
+// GlobalExceptionHandler maps ResourceDefinitionNotFoundException to a 404
+// that names only the resource id.
+func TestContractResourceDefinitionNotFound(t *testing.T) {
 	requireAPI(t)
 	wantError(t, "GET", "/api/studies/study_es_0/resource-definitions/NOPE", "", http.StatusNotFound,
-		"Resource definition not found in study study_es_0: NOPE")
+		"Resource not found: NOPE")
+}
+
+// A filter that carries a property the class lacks (studyIds on a
+// ClinicalAttributeCountFilter) fails InvolvedCancerStudyExtractorInterceptor's
+// read, and Java answers an empty 200. go skips the property and answers the
+// counts it gives without it.
+func TestClinicalAttributeCountsUnknownProperty(t *testing.T) {
+	requireAPI(t)
+	var plain, extra []map[string]any
+	post(t, "/api/clinical-attributes/counts/fetch", map[string]any{"sampleListId": "study_es_0_all"}, &plain)
+	post(t, "/api/clinical-attributes/counts/fetch",
+		map[string]any{"sampleListId": "study_es_0_all", "studyIds": []string{"study_es_0"}}, &extra)
+	if len(plain) == 0 {
+		t.Fatal("no attribute counts")
+	}
+	wantEq(t, extra, plain)
 }
 
 // The attribute-count filters are validated like the other intercepted

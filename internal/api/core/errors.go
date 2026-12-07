@@ -47,8 +47,8 @@ func msgClinicalAttributeNotFound(studyID, attrID string) string {
 	return "Clinical attribute not found in study " + studyID + ": " + attrID
 }
 
-func msgResourceDefinitionNotFound(studyID, resourceID string) string {
-	return "Resource definition not found in study " + studyID + ": " + resourceID
+func msgResourceDefinitionNotFound(resourceID string) string {
+	return "Resource not found: " + resourceID
 }
 
 // MsgEnumMismatch is the TypeMismatchException message for a request parameter

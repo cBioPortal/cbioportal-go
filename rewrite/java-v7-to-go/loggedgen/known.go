@@ -730,12 +730,6 @@ var expectations = []expectation{
 		options: `known-if-b-fails="a structural-variant query whose gene1 or gene2 has neither an entrez id nor a special value makes Java fail with a 500; go leaves that side unconstrained (Fixed in go; docs/rewrite/java-quirks.md)"`,
 	},
 	{
-		match: func(m, p string, q url.Values, b string) bool {
-			return m == "GET" && pathIs(`^/api/studies/[^/]+/resource-definitions/[^/]+$`)(p)
-		},
-		options: `known-if-b-fails="Java throws a ResourceDefinitionNotFoundException that no handler maps, so an unknown resource definition is a 500; go answers 404 (Fixed in go; docs/rewrite/java-quirks.md)"`,
-	},
-	{
 		match:   func(m, p string, q url.Values, b string) bool { return m == "POST" && isTreatmentRows(p) },
 		options: `known-if-empty="for studies or samples without treatment data Java's TreatmentServiceImpl filters every sample out, TreatmentMapper then builds no WHERE clause for the empty lists, and production lists the treatments of the whole portal"`,
 	},

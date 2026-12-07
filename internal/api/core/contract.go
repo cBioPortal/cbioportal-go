@@ -534,7 +534,7 @@ var contractRoutes = []contractRoute{
 	{method: "GET", pattern: "/api/studies/{studyId}/resource-definitions", params: paged(legacyProjection, resourceDefinitionSortParam), metaUnsupported: true, exists: []string{"study"}},
 	{method: "GET", pattern: "/api/studies/{studyId}/resource-definitions/{resourceId}", exists: []string{"study"}, fixed: "DETAILED",
 		notFound: func(v map[string]string) string {
-			return msgResourceDefinitionNotFound(v["studyId"], v["resourceId"])
+			return msgResourceDefinitionNotFound(v["resourceId"])
 		}},
 	{method: "POST", pattern: "/api/resource-definitions/fetch", params: []Param{projectionParamOf(legacyProjection)}, body: listBody("studyIds")},
 	{method: "GET", pattern: "/api/studies/{studyId}/samples/{sampleId}/copy-number-segments",
