@@ -79,6 +79,8 @@ func TestExpect(t *testing.T) {
 		{"POST", "/api/legacy/cna-genes/fetch", `{"studyViewFilter":{"studyIds":["a"],"alterationFilter":{"includeDriver":false}}}`, `known="Java applies the alteration filter's none-selected`},
 		{"POST", "/api/mutated-genes/fetch", `{"studyIds":["a"],"alterationFilter":{"includeVUS":true,"tiersBooleanMap":{}}}`, ""},
 		{"POST", "/api/mutated-genes/fetch", `{"studyIds":["a"],"clinicalDataFilters":[{"attributeId":"CT_SIZE","values":[{"end":0.75},{"start":0.75,"end":1},{"start":1}]}]}`, `known="Java's DataFilterUtil.mergeDataFilters`},
+		// The study view's own bins of CT_SIZE, as a nightly request sends them.
+		{"POST", "/api/mutated-genes/fetch", `{"clinicalDataFilters":[{"attributeId":"CT_SIZE","values":[{"end":0.75},{"start":0.75,"end":1},{"start":1,"end":1.25},{"start":1.25,"end":1.5},{"start":1.5,"end":1.75},{"start":1.75,"end":2},{"start":2,"end":2.25},{"start":2.25}]}],"studyIds":["luad_mskcc_2020","x"],"alterationFilter":{"includeVUS":true,"tiersBooleanMap":{}}}`, `known="Java's DataFilterUtil.mergeDataFilters`},
 		{"POST", "/api/clinical-data-counts/fetch", `{"attributes":[],"studyViewFilter":{"studyIds":["a"],"genomicDataFilters":[{"hugoGeneSymbol":"G","profileType":"rna_seq","values":[{"end":1},{"start":1,"end":2.0},{"start":2}]}]}}`, `known="Java's DataFilterUtil.mergeDataFilters`},
 		{"POST", "/api/mutated-genes/fetch", `{"studyIds":["a"],"clinicalDataFilters":[{"attributeId":"AGE","values":[{"start":1,"end":2}]},{"attributeId":"SEX","values":[{"value":"NA"}]}]}`, ""},
 		{"POST", "/api/mutated-genes/fetch", `{"studyIds":["a"],"clinicalDataFilters":[{"attributeId":"CT_SIZE","values":[{"end":0.75},{"start":0.75},{"value":"NA"}]}]}`, `known="Java's DataFilterUtil.mergeDataFilters`},
