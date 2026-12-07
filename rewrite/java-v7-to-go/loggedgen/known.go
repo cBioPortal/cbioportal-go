@@ -601,19 +601,19 @@ var expectations = []expectation{
 		match: func(m, p string, q url.Values, b string) bool {
 			return isClinicalTable(p) && q.Get("sortBy") == "" && q.Has("pageSize")
 		},
-		options: `known-if-same-set="without sortBy Java's getVisibleSampleInternalIdsForClinicalTable has no ORDER BY, so the order of the samples on a page is unspecified; the samples are the same"`,
+		options: `known-if-same-shape="without sortBy Java's getVisibleSampleInternalIdsForClinicalTable has no ORDER BY, so which samples fill a page is unspecified (production answers a different page on repeated calls); the pages have the same number of samples and the same fields"`,
 	},
 	{
 		match: func(m, p string, q url.Values, b string) bool {
 			return m == "GET" && isStudyClinical(p) && q.Has("pageSize")
 		},
-		options: `known-if-same-set="Java orders by the sample's or patient's internal id only, so the order of the attributes of one entity is unspecified; the attributes are the same"`,
+		options: `known-if-same-shape="Java orders by the sample's or patient's internal id only; which of the attributes of the entity at a page boundary fall on the page follows ClickHouse's unstable sort; the pages have the same number of items and the same fields"`,
 	},
 	{
 		match: func(m, p string, q url.Values, b string) bool {
 			return m == "GET" && isEntityClinical(p) && paged(q) && q.Get("sortBy") == ""
 		},
-		options: `known-if-same-set="without sortBy Java's ClinicalDataMapper lists a patient's or sample's clinical data in no set order; the attributes are the same"`,
+		options: `known-if-same-shape="without sortBy Java's ClinicalDataMapper lists a patient's or sample's clinical data in no set order, so which attributes fill a page is unspecified; the pages have the same number of items and the same fields"`,
 	},
 	{
 		match: func(m, p string, q url.Values, b string) bool {
@@ -625,7 +625,7 @@ var expectations = []expectation{
 		match: func(m, p string, q url.Values, b string) bool {
 			return isListMutations(p) && paged(q) && q.Get("sortBy") == ""
 		},
-		options: `known-if-same-set="Java orders a profile's mutations by profile, sample and gene only (MutationMapper), so the order of a sample's mutations in one gene is unspecified; the mutations are the same"`,
+		options: `known-if-same-shape="Java orders a profile's mutations by profile, sample and gene only (MutationMapper); which of a sample's mutations in one gene fall on a page at its boundary follows ClickHouse's unstable sort; the pages have the same number of mutations and the same fields"`,
 	}, {
 		match: func(m, p string, q url.Values, b string) bool {
 			return isListMutations(p) && paged(q) && q.Get("sortBy") == "entrezGeneId"
@@ -871,7 +871,7 @@ const alterationEnrichmentsKnown = `known="Java's AlterationEnrichmentUtil gives
 
 // expectationOptions are the header options expect sets; annotate replaces
 // them.
-var expectationOptions = regexp.MustCompile(` (known|known-if-empty|known-if-b-fails|known-if-b-empty|known-if-a-subset|known-if-b-subset|known-if-na-multiple|known-if-mixed-level|known-if-same-sort-values|known-if-same-set)="[^"]*"| ignore=\S+| reltol=\S+| sortvalues=\S+`)
+var expectationOptions = regexp.MustCompile(` (known|known-if-empty|known-if-b-fails|known-if-b-empty|known-if-a-subset|known-if-b-subset|known-if-na-multiple|known-if-mixed-level|known-if-same-sort-values|known-if-same-set|known-if-same-shape)="[^"]*"| ignore=\S+| reltol=\S+| sortvalues=\S+`)
 
 // annotate copies a corpus written by this command with the expectations
 // marked as they stand now: the options and comments of earlier

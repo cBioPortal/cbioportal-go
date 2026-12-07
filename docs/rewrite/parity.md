@@ -38,7 +38,13 @@ list of API requests to two servers and compares the responses.
   of the items that tie on it fall on a page. With
   `known-if-same-set="..."`, a difference is expected only when both answers
   hold the same items in another order, for a list whose order Java leaves
-  unspecified. Values inside lists are
+  unspecified. With `known-if-same-shape="..."`, a difference is expected
+  only when both answers are pages of the same shape: lists have the same
+  length, scalar fields such as totals and counts are equal, a table keyed
+  by sample has the same number of keys, and every item has the same fields.
+  It is for a paged list without a sort, where Java leaves which items fill
+  the page unspecified. Both options need bodies small enough to decode.
+  Values inside lists are
   compared in order, and values inside an object keyed by sample are
   compared as a set.
 

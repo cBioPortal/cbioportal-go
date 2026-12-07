@@ -406,6 +406,38 @@ func TestKnownIfSameSet(t *testing.T) {
 	}
 }
 
+func TestKnownIfSameShape(t *testing.T) {
+	table := func(rows ...string) string {
+		return `{"byUniqueSampleKey":{` + strings.Join(rows, ",") + `}}`
+	}
+	row := func(key, sample string) string {
+		return `"` + key + `":[{"sampleId":"` + sample + `","clinicalAttributeId":"AGE","value":"1"}]`
+	}
+	for _, c := range []struct {
+		name, a, b, want string
+	}{
+		{"other samples, same number", table(row("k1", "s1"), row("k2", "s2")), table(row("k1", "s1"), row("k3", "s3")), known},
+		{"fewer samples", table(row("k1", "s1"), row("k2", "s2")), table(row("k1", "s1")), differs},
+		{"another field set", table(row("k1", "s1")), `{"byUniqueSampleKey":{"k1":[{"sampleId":"s1","other":"x"}]}}`, differs},
+		{"list of other items", `[{"id":"a","v":1},{"id":"b","v":2}]`, `[{"id":"a","v":1},{"id":"c","v":3}]`, known},
+		{"list with fewer items", `[{"id":"a"},{"id":"b"}]`, `[{"id":"a"}]`, differs},
+		{"list with another field set", `[{"id":"a"}]`, `[{"name":"b"}]`, differs},
+		{"equal totals", `{"totalItems":5,"items":[{"id":"a"}]}`, `{"totalItems":5,"items":[{"id":"b"}]}`, known},
+		{"another total", `{"totalItems":5,"items":[{"id":"a"}]}`, `{"totalItems":6,"items":[{"id":"b"}]}`, differs},
+		{"scalar bodies", `1`, `2`, differs},
+	} {
+		rq := request{Name: c.name, Opts: requestOptions{KnownIfSameShape: "x"}}
+		ra, rb := response{Status: 200, Body: []byte(c.a)}, response{Status: 200, Body: []byte(c.b)}
+		if r := compareResponses(rq, ra, rb, defaultOptions()); r.Outcome != c.want {
+			t.Errorf("%s: %s %q, want %s", c.name, r.Outcome, r.Diffs, c.want)
+		}
+	}
+	rq, err := parseHeader(`r known-if-same-shape="page"`)
+	if err != nil || rq.Opts.KnownIfSameShape != "page" {
+		t.Errorf("parseHeader: %+v, %v", rq.Opts, err)
+	}
+}
+
 func TestTransientGatewayStatuses(t *testing.T) {
 	for _, c := range []struct {
 		a, b int

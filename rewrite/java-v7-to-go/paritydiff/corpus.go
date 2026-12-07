@@ -64,6 +64,11 @@ type requestOptions struct {
 	// B hold the same elements in another order, where Java leaves the order
 	// unspecified.
 	KnownIfSameSet string
+	// KnownIfSameShape is the reason of a difference accepted only when A and
+	// B are pages of the same shape: the same number of items, equal totals
+	// and counts, and the same field set in every item. It is for a page
+	// without a sort, where Java leaves which items fill it unspecified.
+	KnownIfSameShape string
 }
 
 // parseCorpus reads the corpus format:
@@ -170,7 +175,8 @@ func parseHeader(h string) (request, error) {
 		`known-if-b-fails="`: &req.Opts.KnownIfBFails, `known-if-b-empty="`: &req.Opts.KnownIfBEmpty,
 		`known-if-a-subset="`: &req.Opts.KnownIfASubset, `known-if-b-subset="`: &req.Opts.KnownIfBSubset,
 		`known-if-na-multiple="`: &req.Opts.KnownIfNAMultiple, `known-if-mixed-level="`: &req.Opts.KnownIfMixedLevel,
-		`known-if-same-sort-values="`: &req.Opts.KnownIfSameSortValues, `known-if-same-set="`: &req.Opts.KnownIfSameSet}
+		`known-if-same-sort-values="`: &req.Opts.KnownIfSameSortValues, `known-if-same-set="`: &req.Opts.KnownIfSameSet,
+		`known-if-same-shape="`: &req.Opts.KnownIfSameShape}
 	for rest != "" {
 		var tok string
 		if prefix, _, ok := strings.Cut(rest, `"`); ok {
