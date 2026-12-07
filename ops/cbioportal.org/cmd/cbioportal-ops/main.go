@@ -137,7 +137,8 @@ func previewGC(ctx context.Context) *cobra.Command {
 }
 
 func hubSyncMaster(ctx context.Context) *cobra.Command {
-	return &cobra.Command{
+	var all bool
+	cmd := &cobra.Command{
 		Use:   "sync-master",
 		Short: "import the studies that changed on datahub's master into the hub",
 		Args:  cli.ArgsBetween(0, 0),
@@ -146,9 +147,12 @@ func hubSyncMaster(ctx context.Context) *cobra.Command {
 			if err != nil {
 				return cli.Usage(err)
 			}
+			st.All = all
 			return finish(cmd, hub.SyncMaster(ctx, st))
 		},
 	}
+	cmd.Flags().BoolVar(&all, "all", false, "import every study at master's head, also when the hub is up to date")
+	return cmd
 }
 
 func hubValidateAll(ctx context.Context) *cobra.Command {

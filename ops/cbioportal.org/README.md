@@ -57,6 +57,10 @@ study that changed since then in one import at the head commit, removes
 the studies deleted from `master`, and records the head only when the
 import succeeded.
 
+With `--all` it imports every study at the head commit, also when the hub
+is up to date. Run it once as a Job after the importer starts keeping more
+of each study, so the hub's older imports get it too.
+
 **`hub validate-all`**
 
 | Setting | Default | Meaning |

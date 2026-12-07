@@ -34,6 +34,10 @@ type MasterSettings struct {
 	LockWait   time.Duration
 	LockStale  time.Duration
 	LockPoll   time.Duration
+	// All imports every study at master's head, also when the hub is up to
+	// date, for example after the importer starts keeping more of each
+	// study.
+	All bool
 }
 
 // MasterSettingsFromEnv reads the MasterSettings.
@@ -174,6 +178,9 @@ func SyncMaster(ctx context.Context, st *MasterSettings) error {
 		return err
 	}
 	d := DecideSync(state, head, time.Now().UTC(), st.RetryAfter)
+	if st.All {
+		d = SyncDecision{Run: true, Reason: "importing every study at " + short(head)}
+	}
 	job.Logf("%s", d.Reason)
 	if !d.Run {
 		return nil
@@ -201,6 +208,9 @@ func SyncMaster(ctx context.Context, st *MasterSettings) error {
 		return recordFailure(c, st.Hub.Raw, head, fmt.Errorf("%s at %s has no studies", st.Branch, short(head)))
 	}
 	base := state.base()
+	if st.All {
+		base = ""
+	}
 	var changed []string
 	if base != "" && base != head {
 		if err := co.FetchCommit(ctx, base); err != nil {
