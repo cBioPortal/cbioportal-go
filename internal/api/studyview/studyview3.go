@@ -514,7 +514,7 @@ func (s Server) clinicalDataTableFetch(w http.ResponseWriter, r *http.Request) {
 	byKey := map[string][]tableClinicalData{}
 	for _, pr := range pageRows {
 		samplePairs = append(samplePairs, [2]string{pr.StudyID, pr.SampleID})
-		pk := pr.StudyID + "\x00" + pr.PatientID
+		pk := core.CaseKey(pr.StudyID, pr.PatientID)
 		patientToSamples[pk] = append(patientToSamples[pk], pr)
 		if !patientSet[pk] {
 			patientSet[pk] = true
@@ -533,10 +533,10 @@ func (s Server) clinicalDataTableFetch(w http.ResponseWriter, r *http.Request) {
 	}
 	sampleToPatient := map[string]string{}
 	for _, pr := range pageRows {
-		sampleToPatient[pr.StudyID+"\x00"+pr.SampleID] = pr.PatientID
+		sampleToPatient[core.CaseKey(pr.StudyID, pr.SampleID)] = pr.PatientID
 	}
 	for _, cr := range sampleData {
-		patientID := sampleToPatient[cr.StudyID+"\x00"+cr.ID]
+		patientID := sampleToPatient[core.CaseKey(cr.StudyID, cr.ID)]
 		key := core.UniqueKey(cr.StudyID, cr.ID)
 		byKey[key] = append(byKey[key], tableClinicalData{
 			ClinicalAttributeID: cr.ClinicalAttributeID, Value: cr.Value,
@@ -555,7 +555,7 @@ func (s Server) clinicalDataTableFetch(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		for _, cr := range patientData {
-			for _, sm := range patientToSamples[cr.StudyID+"\x00"+cr.ID] {
+			for _, sm := range patientToSamples[core.CaseKey(cr.StudyID, cr.ID)] {
 				key := core.UniqueKey(sm.StudyID, sm.SampleID)
 				byKey[key] = append(byKey[key], tableClinicalData{
 					ClinicalAttributeID: cr.ClinicalAttributeID, Value: cr.Value,

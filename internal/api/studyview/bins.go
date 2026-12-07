@@ -413,7 +413,7 @@ func (s Server) customDataBinCountsFetch(w http.ResponseWriter, r *http.Request)
 		}
 		m := map[string]bool{}
 		for _, r := range rows {
-			m[r.StudyID+"\x00"+r.SampleID] = true
+			m[core.CaseKey(r.StudyID, r.SampleID)] = true
 		}
 		return m, nil
 	}
@@ -446,7 +446,7 @@ func (s Server) customDataBinCountsFetch(w http.ResponseWriter, r *http.Request)
 			// without any row, so a sample listed twice is not taken off twice.
 			withValue := map[string]bool{}
 			for _, d := range sess.Data {
-				k := d.StudyID + "\x00" + d.SampleID
+				k := core.CaseKey(d.StudyID, d.SampleID)
 				if samples[k] {
 					out = append(out, databin.Value{Value: d.Value, Count: 1})
 					withValue[k] = true

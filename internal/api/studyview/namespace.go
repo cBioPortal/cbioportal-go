@@ -312,7 +312,7 @@ func (s Server) applyNamespaceDataFilters(ids []core.Identifier, filters []names
 		}
 		m := map[string][]string{}
 		for _, row := range rows {
-			k := row.StudyID + "\x00" + row.SampleID
+			k := core.CaseKey(row.StudyID, row.SampleID)
 			m[k] = append(m[k], strings.ToUpper(row.Value))
 		}
 		values[attr] = m
@@ -329,7 +329,7 @@ func (s Server) applyNamespaceDataFilters(ids []core.Identifier, filters []names
 			}
 			var pass []core.Identifier
 			for _, id := range ids {
-				vals, ok := byCase[id.StudyID+"\x00"+id.SampleID]
+				vals, ok := byCase[core.CaseKey(id.StudyID, id.SampleID)]
 				hit := !ok && want["NA"]
 				for _, v := range vals {
 					hit = hit || want[v]

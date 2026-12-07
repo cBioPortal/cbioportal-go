@@ -138,7 +138,7 @@ func (s Server) writeClinical(w http.ResponseWriter, r *http.Request, patient bo
 		if projection != "ID" {
 			o.Value = &d.Value
 		}
-		if a, ok := attrs[d.StudyID+"\x00"+d.ClinicalAttributeID]; ok {
+		if a, ok := attrs[core.CaseKey(d.StudyID, d.ClinicalAttributeID)]; ok {
 			o.ClinicalAttribute = &a
 			o.PatientAttribute = &a.PatientAttribute
 		}
@@ -225,7 +225,7 @@ func (s Server) clinicalAttributes(studyIDs []string) (map[string]ClinicalAttrib
 		return nil, err
 	}
 	for _, r := range rows {
-		out[r.StudyID+"\x00"+r.ClinicalAttributeID] = r.toAttribute()
+		out[core.CaseKey(r.StudyID, r.ClinicalAttributeID)] = r.toAttribute()
 	}
 	return out, nil
 }

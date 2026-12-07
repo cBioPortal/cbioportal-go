@@ -351,8 +351,8 @@ func (s Server) treatmentsPatient(w http.ResponseWriter, r *http.Request) {
 			byTreatment[r.Treatment] = pr
 			patients[r.Treatment] = map[string]bool{}
 		}
-		if !patients[r.Treatment][r.Study+"\x00"+r.Patient] {
-			patients[r.Treatment][r.Study+"\x00"+r.Patient] = true
+		if !patients[r.Treatment][core.CaseKey(r.Study, r.Patient)] {
+			patients[r.Treatment][core.CaseKey(r.Study, r.Patient)] = true
 			pr.Count++
 		}
 		pr.Samples = append(pr.Samples, ClinicalEventSample{PatientID: r.Patient, SampleID: r.SampleID, StudyID: r.Study})
