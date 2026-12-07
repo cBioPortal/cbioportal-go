@@ -60,6 +60,10 @@ type requestOptions struct {
 	// on it fill the page.
 	SortValues            string
 	KnownIfSameSortValues string
+	// KnownIfSameSet is the reason of a difference accepted only when A and
+	// B hold the same elements in another order, where Java leaves the order
+	// unspecified.
+	KnownIfSameSet string
 }
 
 // parseCorpus reads the corpus format:
@@ -166,7 +170,7 @@ func parseHeader(h string) (request, error) {
 		`known-if-b-fails="`: &req.Opts.KnownIfBFails, `known-if-b-empty="`: &req.Opts.KnownIfBEmpty,
 		`known-if-a-subset="`: &req.Opts.KnownIfASubset, `known-if-b-subset="`: &req.Opts.KnownIfBSubset,
 		`known-if-na-multiple="`: &req.Opts.KnownIfNAMultiple, `known-if-mixed-level="`: &req.Opts.KnownIfMixedLevel,
-		`known-if-same-sort-values="`: &req.Opts.KnownIfSameSortValues}
+		`known-if-same-sort-values="`: &req.Opts.KnownIfSameSortValues, `known-if-same-set="`: &req.Opts.KnownIfSameSet}
 	for rest != "" {
 		var tok string
 		if prefix, _, ok := strings.Cut(rest, `"`); ok {

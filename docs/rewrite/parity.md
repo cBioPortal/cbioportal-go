@@ -35,7 +35,10 @@ list of API requests to two servers and compares the responses.
   that value) names the field a list is sorted by. With
   `known-if-same-sort-values="..."`, a difference is expected only when both
   answers hold the same values of that field, so they differ only in which
-  of the items that tie on it fall on a page. Values inside lists are
+  of the items that tie on it fall on a page. With
+  `known-if-same-set="..."`, a difference is expected only when both answers
+  hold the same items in another order, for a list whose order Java leaves
+  unspecified. Values inside lists are
   compared in order, and values inside an object keyed by sample are
   compared as a set.
 

@@ -476,6 +476,8 @@ func compareResponses(rq request, ra, rb response, opts compareOptions) result {
 		res.Outcome, res.Known = known, rq.Opts.KnownIfBSubset
 	case rq.Opts.KnownIfSameSortValues != "" && hasSameSortValues(ja, jb, rq.Opts.SortValues):
 		res.Outcome, res.Known = known, rq.Opts.KnownIfSameSortValues
+	case rq.Opts.KnownIfSameSet != "" && ja != nil && jb != nil && sameSet(ja, jb, opts):
+		res.Outcome, res.Known = known, rq.Opts.KnownIfSameSet
 	case rq.Opts.KnownIfNAMultiple != "" && naMultipleOnly(ja, jb, opts):
 		res.Outcome, res.Known = known, rq.Opts.KnownIfNAMultiple
 	default:
@@ -488,6 +490,13 @@ func compareResponses(rq request, ra, rb response, opts compareOptions) result {
 func hasSameSortValues(a, b any, option string) bool {
 	spec, ok := parseSortValues(option)
 	return ok && a != nil && b != nil && sameSortValues(a, b, spec)
+}
+
+// sameSet reports whether A and B hold the same elements when the order of
+// every list is ignored.
+func sameSet(a, b any, opts compareOptions) bool {
+	opts.Unordered = true
+	return compareJSON(a, b, opts).Count == 0
 }
 
 // emptyArray reports whether a body is an empty JSON array.

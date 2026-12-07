@@ -385,6 +385,27 @@ func TestKnownIfSameSortValues(t *testing.T) {
 	}
 }
 
+func TestKnownIfSameSet(t *testing.T) {
+	for _, c := range []struct {
+		name, a, b, want string
+	}{
+		{"same items in another order", `[{"id":"a"},{"id":"b"}]`, `[{"id":"b"},{"id":"a"}]`, known},
+		{"another item", `[{"id":"a"},{"id":"b"}]`, `[{"id":"a"},{"id":"c"}]`, differs},
+		{"fewer items", `[{"id":"a"},{"id":"b"}]`, `[{"id":"a"}]`, differs},
+		{"a changed value", `[{"id":"a","v":1}]`, `[{"id":"a","v":2}]`, differs},
+	} {
+		rq := request{Name: c.name, Opts: requestOptions{KnownIfSameSet: "x"}}
+		ra, rb := response{Status: 200, Body: []byte(c.a)}, response{Status: 200, Body: []byte(c.b)}
+		if r := compareResponses(rq, ra, rb, defaultOptions()); r.Outcome != c.want {
+			t.Errorf("%s: %s %q, want %s", c.name, r.Outcome, r.Diffs, c.want)
+		}
+	}
+	rq, err := parseHeader(`r known-if-same-set="order"`)
+	if err != nil || rq.Opts.KnownIfSameSet != "order" {
+		t.Errorf("parseHeader: %+v, %v", rq.Opts, err)
+	}
+}
+
 func TestTransientGatewayStatuses(t *testing.T) {
 	for _, c := range []struct {
 		a, b int
