@@ -21,9 +21,11 @@ counting and filtering over very large tables. A few terms used below:
 
 ## Summary
 
-These numbers come from real API traffic on 2026-10-06, 05:00–15:20 UTC.
-10% of www's non-browser API requests were mirrored to go (see
-[Mirrored production traffic](#mirrored-production-traffic)).
+The speed, error, stability and resource numbers come from real API traffic
+on 2026-10-06, 05:00–15:20 UTC, when 10% of www's non-browser API requests
+were mirrored to go (see
+[Mirrored production traffic](#mirrored-production-traffic)). The other
+numbers give their own dates.
 
 - **Speed:** go is as fast as Java for a typical request (31 vs 34 ms) and
   much faster on slow ones (p95 296 vs 746 ms, p99 1.4 vs 6.0 s). Its p99 is
@@ -51,16 +53,17 @@ These numbers come from real API traffic on 2026-10-06, 05:00–15:20 UTC.
   2.3 to 3.7 times faster than Java's importer. The 50,000-sample MSK-IMPACT
   study took about 90 s instead of about 320 s, with 0.2 GB of memory instead
   of 3.9 GB ([Import](#import)). In a portal with all 496
-  datahub studies, importing one study again takes 48 to 88 s, as long as
+  datahub studies, importing one study again takes 28 to 88 s, as long as
   in a portal of 10 ([details](#a-portal-with-all-of-datahub)).
 - **Build and start-up:** after a one-file change, go's API rebuilds in
   1.5 s and Java's in 47 s. go answers its first request 0.14 s after it
   starts, Java after 16 to 19 s. go's image is 80 MB to download, Java's
   492 MB ([details](#build-and-start-up-time)).
-- **Same answers:** 613 of 618 logged production requests gave identical
-  responses, and the other 5 differ for known reasons. The nightly check's
-  first run found 65 unexplained differences out of 5,009 requests. These are
-  tracked in cBioPortal/cbioportal-go#1.
+- **Same answers:** each night about 3,700 requests from the day before on
+  www.cbioportal.org are sent to go and to Java, and the answers are compared.
+  On 2026-12-08, 3,648 were identical, 42 differed for known reasons and 2
+  did not. 10 of the 14 nights from 2026-11-25 to 2026-12-08 had no
+  unexplained difference ([details](#parity)).
 
 ## Contents
 
@@ -355,21 +358,20 @@ fast because Redis answers them.
 
 ## Parity
 
-The `paritydiff` tool sends the same logged production requests to
-api.cbioportal.org and to go and compares the answers (see
-[Parity with Java](parity.md)). The "logged" set ran against go on a fresh copy of
-production's data. The [nightly job](parity.md#nightly-parity-job) runs
-against go.cbioportal.org.
+Each night the [nightly parity job](parity.md#nightly-parity-job) takes a
+new sample of the previous day's requests on www.cbioportal.org. It sends
+them to go.cbioportal.org and to java.cbioportal.org, a private Java
+cBioPortal on the same copy of the data, and compares the answers (see
+[Parity with Java](parity.md)).
 
-| Request set, 2026-10-06 | Requests | Identical | Known differences | Unexplained |
+| Night | Requests | Identical | Known differences | Unexplained |
 |---|---|---|---|---|
-| Logged | 618 | 613 | 5 | 0 |
-| Nightly, first run | 5,009 | 4,918 | 26 | 65 |
+| 2026-12-08 | 3,692 | 3,648 | 42 | 2 |
 
-Known differences have a reason. Examples are bugs in www, fields that
-describe the server itself, saved sessions that exist only on www, and rows
-that tie in sort order. The nightly run's unexplained differences are tracked
-in cBioPortal/cbioportal-go#1.
+Known differences have a reason. Examples are bugs in Java that go fixes,
+fields that describe the server itself, and rows that tie in sort order.
+Each night's report is a comment on cBioPortal/cbioportal-go#19, which also
+counts the clean nights in a row. Moving www.cbioportal.org to go needs 7.
 
 ## Frontend e2e run
 
