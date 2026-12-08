@@ -247,6 +247,13 @@ func studyViewFilterOf(body string) map[string]json.RawMessage {
 	return f
 }
 
+// hasGenericAssaySelection reports a study view filter with a generic assay
+// selection filter. Java's legacy StudyViewFilterApplier ignores it.
+func hasGenericAssaySelection(body string) bool {
+	var filters []json.RawMessage
+	return json.Unmarshal(studyViewFilterOf(body)["genericAssaySelectionFilters"], &filters) == nil && len(filters) > 0
+}
+
 // hasMultiAlterationGeneQuery reports a study view filter with a gene filter
 // whose gene query lists two or more alterations. Java's mapper renders the
 // alterations as `gene = X AND (cna = a) OR (cna = b)`, so every alteration
@@ -590,6 +597,12 @@ var expectations = []expectation{
 			return m == "GET" && p == "/api/patients" && q.Has("keyword") && q.Has("pageSize")
 		},
 		options: `sortvalues=patientId known-if-same-sort-values="a patient id in several studies ties in the keyword order, which Java leaves unspecified, so the page boundary picks either study's patient; the patient ids on the page are the same"`,
+	},
+	{
+		match: func(m, p string, q url.Values, b string) bool {
+			return m == "POST" && (isLegacyPost(p) || isClinicalTable(p)) && hasGenericAssaySelection(b)
+		},
+		options: `known="Java's legacy StudyViewFilterApplier has no step for genericAssaySelectionFilters, so it drops the filter and answers every sample the other filters keep; go applies it, as Java's newer endpoints do (Fixed in go; docs/rewrite/java-quirks.md)"`,
 	},
 	{
 		match: func(m, p string, q url.Values, b string) bool {

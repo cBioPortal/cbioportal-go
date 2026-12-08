@@ -605,6 +605,33 @@ func TestContractClinicalFilterOnMissingAttribute(t *testing.T) {
 	}
 }
 
+// TestContractGenericAssaySelectionFilter pins that a generic assay selection
+// filter (1q_status = Loss of the armlevel_cna profile) keeps only the samples
+// with that value on every endpoint, the clinical table and the legacy ones
+// included. Java's legacy StudyViewFilterApplier drops the filter there and
+// answers every sample; its newer endpoints and go apply it.
+func TestContractGenericAssaySelectionFilter(t *testing.T) {
+	requireAPI(t)
+	const study = "lgg_ucsf_2014_test_generic_assay"
+	filter := map[string]any{
+		"studyIds": []string{study},
+		"genericAssaySelectionFilters": []map[string]any{{
+			"profileType": "armlevel_cna", "patientLevel": false,
+			"values": [][]map[string]string{{{"stableId": "1q_status", "value": "Loss"}}},
+		}},
+	}
+	for _, path := range []string{"/api/filtered-samples/fetch", "/api/legacy/filtered-samples/fetch"} {
+		var d []json.RawMessage
+		post(t, path, filter, &d)
+		wantEq(t, []any{path, len(d)}, []any{path, 2})
+	}
+	var table struct {
+		ByUniqueSampleKey map[string]json.RawMessage `json:"byUniqueSampleKey"`
+	}
+	post(t, "/api/clinical-data-table/fetch?pageSize=500&pageNumber=0&direction=ASC", filter, &table)
+	wantEq(t, len(table.ByUniqueSampleKey), 2)
+}
+
 // TestContractLegacyClinicalDataCounts pins the legacy clinical data counts:
 // one item per distinct attribute, also when no filtered case has a value
 // and several studies define the attribute (the column-store endpoint adds

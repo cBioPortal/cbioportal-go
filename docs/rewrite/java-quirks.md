@@ -22,12 +22,12 @@ them, go answers as Java does.
 Every fix and every added parameter is listed here, most with a test that
 keeps it working.
 
-**Summary.** The page has 149 entries:
+**Summary.** The page has 150 entries:
 
 | What go does | Entries | Meaning |
 |---|---|---|
 | Copied | 85 | go does the same thing as Java, on purpose. |
-| Fixed in go | 52 | Java gives an error or wrong data, or ignores a paging or sorting parameter, and go gives the right answer. |
+| Fixed in go | 53 | Java gives an error or wrong data, or ignores a paging or sorting parameter, and go gives the right answer. |
 | Added in go | 1 | go accepts a parameter that Java's endpoint does not have, so Java ignores it. Without the parameter, go answers as Java does. |
 | Can't match | 10 | Java gives a random or changing answer, so go cannot give the same one. |
 | Does not apply | 1 | The quirk has no counterpart in go. |
@@ -85,7 +85,7 @@ A few more terms used below:
 
 ## What go fixes
 
-This table collects all 52 fixes in one place (the two trailing-slash
+This table collects all 53 fixes in one place (the two trailing-slash
 entries share a row). It shows what a client gets
 from go that it would not get from Java. Most fixes are in the API. The
 last four are in the importer: go keeps data that Java throws away or
@@ -120,6 +120,7 @@ refuses, or stores less where Java stores empty rows.
 | Alteration enrichments, a gene profiled in fewer than two groups | Java gives the gene p = 0, the most significant value, although nothing was compared. | go gives p = 1. |
 | A numerical filter whose bins cover every number, on the newer study view endpoints, and a genomic or generic assay filter after one with a numerical bin | Java also selects the samples without a number. With NA also selected, it selects only those. A later filter of only NA selects every sample with data. | go selects the samples in the bins, and NA when selected, as Java's `/api/legacy/` endpoints do. |
 | A clinical data filter on an attribute none of the studies has, on the `/api/legacy/` study view endpoints | Java drops the filter and answers for every sample. | go applies it, so no sample matches, as Java's newer endpoints do. |
+| A generic assay selection filter (a categorical entity, such as an arm-level copy number status), on the endpoints that use the legacy filter code | Java drops the filter and answers for every sample the other filters keep. | go applies it. |
 | A gene filter whose query lists two or more alterations | Java also selects the samples with any later alteration in any gene. | go selects the samples with one of the alterations in that gene. |
 | Alteration filter that selects none of a group of options (no driver, VUS or unknown oncogenicity, or no tier), in the mutated genes and alteration enrichments | Java skips the whole filter unless another option is partly selected, so selecting nothing answers every row, while selecting only one option filters. | go keeps the flag in force, so selecting nothing keeps no row. |
 | Alteration filter with a mutation status option off, in alteration enrichments | Java applies the status to copy-number events too. They have no status, so turning off unknown status removes every copy-number event. | go applies the status only to mutations and structural variants. |
@@ -324,6 +325,7 @@ asks every crawler to stay away and the sitemaps answer 404, whatever
 | The `enrichmentType` parameter of `expression-enrichments`, `generic-assay-enrichments` and `alteration-enrichments` must be exactly `SAMPLE` or `PATIENT` (spaces around it are trimmed, and a blank value means `SAMPLE`). Any other value, including `sample` in lower case, gives a 400 type mismatch that names the value. Spring converts the parameter before it checks the body, so on `alteration-enrichments` the 400 also hides an unreadable or empty body. | Spring's enum conversion (EnrichmentType) | Copied. | TestContractEnrichmentTypeEnum |
 | `expression-enrichments` and `generic-assay-enrichments` with an empty group list answer 404 with the empty object `{}`, because Java takes the first profile id of an empty set. `alteration-enrichments` with an empty `molecularProfileCasesGroupFilter` gives a 400 ("molecularProfileCasesGroupFilter size must be between 1 and 10000000"). | ExpressionEnrichmentController (NoSuchElementException), MolecularProfileCasesGroupAndAlterationTypeFilter | Copied. | TestContractEnrichmentsZeroGroups |
 | Namespace attributes are read from one record per table and study, picked at random. | NamespaceMapper | Fixed in go. go reads every record. | TestContractNamespaceAttributes |
+| A generic assay selection filter, such as `1q_status` = `Gain` of the `armlevel_cna` profile, is dropped on `clinical-data-table/fetch` and the `/api/legacy/` study view endpoints, so they answer for every sample the other filters keep. For `brca_tcga_pan_can_atlas_2018`, `1q_status` = `Loss` with a MYC mutation filter gives 3 samples, as the mutation filter alone does, instead of none. The newer endpoints, such as `clinical-data-counts/fetch`, apply it. | StudyViewFilterApplier (it has no step for `genericAssaySelectionFilters`) | Fixed in go. go applies the filter on every endpoint. | TestContractGenericAssaySelectionFilter, known.go |
 | A gene filter whose query lists two or more alterations, such as `AMP` and `HOMDEL`, selects the samples with the first alteration in that gene, and also the samples with any later alteration in any gene. For `acc_tcga`, TP53 with `["AMP", "HOMDEL"]` gives 76 samples instead of 1. | ClickhouseStudyViewFilterMapper (`sampleUniqueIdsFromStudyViewFilter`, the gene filter): it writes `gene = X AND (cna = a) OR (cna = b)`, and AND binds tighter than OR | Fixed in go. go requires the gene for every alteration. | TestContractFilterGeneSeveralAlterations, known.go |
 | An alteration filter that selects none of the driver options (`includeDriver`, `includeVUS` and `includeUnknownOncogenicity` all false), or none of the tiers (every tier off and `includeUnknownTier` false), is skipped for mutated genes, CNA genes and alteration enrichments unless another option is partly selected. The request then answers every row, while turning off only two of the three options filters. For `acc_tcga_pan_can_atlas_2018`, no driver, no VUS and no unknown oncogenicity in alteration enrichments of a few samples gives 3782 genes in Java and none in go. | AlterationFilterHelper (`shouldApplyMutationAlterationFilter`, `shouldApplyCnaAlterationFilter`), ClickhouseAlterationFilterMapper | Fixed in go. go always applies the flags. | TestTierClause, TestContractAlterationFilterTiers, known.go |
 | In alteration enrichments, a mutation status option turned off (`includeUnknownStatus`, or `includeSomatic` with `includeGermline`) also removes copy-number events, because the mutation filter runs over every row and copy-number rows carry the status `NA`. With `includeUnknownStatus` false, Java finds no copy-number gene; go finds the same 11789 genes as without the flag. | ClickhouseAlterationMapper (`getAlterationCountByGeneGiven`), `whereMutationStatus` | Fixed in go. go applies the status only to mutation and structural variant rows. | known.go |

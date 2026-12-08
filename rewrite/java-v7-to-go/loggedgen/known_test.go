@@ -72,6 +72,7 @@ func TestExpect(t *testing.T) {
 		{"GET", "/api/studies/s/clinical-events?pageSize=10000", "", ""},
 		{"POST", "/api/legacy/clinical-data-counts/fetch", `{"attributes":[{"attributeId":"ETHNICITY"}],"studyViewFilter":{"studyIds":["a","b"],"clinicalDataFilters":[{"attributeId":"CANCER_STUDY","values":[{"value":"a"}]}]}}`, `known="Java's legacy StudyViewFilterApplier`},
 		{"POST", "/api/legacy/filtered-samples/fetch", `{"studyIds":["a"],"clinicalDataFilters":[{"attributeId":"CANCER_STUDY","values":[{"value":"a"}]}]}`, `known="Java's legacy StudyViewFilterApplier`},
+		{"POST", "/api/clinical-data-table/fetch?pageSize=500", `{"studyIds":["a"],"genericAssaySelectionFilters":[{"profileType":"armlevel_cna","patientLevel":false,"values":[[{"stableId":"1q_status","value":"Gain"}]]}]}`, `known="Java's legacy StudyViewFilterApplier has no step`},
 		{"POST", "/api/clinical-data-counts/fetch", `{"attributes":[],"studyViewFilter":{"studyIds":["a"],"clinicalDataFilters":[{"attributeId":"CANCER_STUDY","values":[{"value":"a"}]}]}}`, "known-if-mixed-level="},
 		{"POST", "/api/alteration-enrichments/fetch", `{"alterationEventTypes":{"includeUnknownStatus":false,"includeDriver":true}}`, `known="Java applies the alteration filter's none-selected`},
 		{"POST", "/api/alteration-enrichments/fetch", `{"alterationEventTypes":{"tiersBooleanMap":{"Class 1":false}}}`, `known="Java applies the alteration filter's none-selected`},
