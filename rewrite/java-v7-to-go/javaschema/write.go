@@ -170,7 +170,8 @@ var (
 // {base seq table.column} is the last id used of a sequence: the larger of
 // cbioportal_sequence_state's value and the column's largest value.
 // {rcol table.column alias} is alias.column where the staging table has
-// that column, which it has only when some study's file had it, else ''.
+// that column, which it has only when some study's file had it, and else
+// an empty string.
 func (w *writer) sql(s string) (string, error) {
 	var err error
 	s = rawColRef.ReplaceAllStringFunc(s, func(m string) string {
