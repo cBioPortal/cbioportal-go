@@ -83,5 +83,6 @@ are.`,
 	f.StringVar(&cfg.RawDB, "raw-db", "", "go's staging `database`")
 	f.StringVar(&cfg.RefDB, "ref-db", "", "go's reference `database`")
 	f.StringVar(&cfg.JavaDB, "java-db", "", "the `database` in Java's schema to bring up to date")
+	f.IntVar(&cfg.Batch, "batch", 0, "write at most this many `studies` per pass, in go's import order (0: all in one pass)")
 	return cmd
 }

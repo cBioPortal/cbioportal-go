@@ -59,6 +59,15 @@ query is limited to 6 GB of memory and 8 threads, and matrices are copied
 one file at a time, because the ClickHouse server may serve other
 databases too.
 
+`--batch 20` writes at most 20 studies per pass and runs passes until every
+study is written. Each pass is a complete run for its studies, taken in
+go's import order, so the result is the same as one big run. Use it for a
+first write of a large import: all of datahub at once does not fit in the
+memory limit. The first write of hub.cbioportal.org's 556 studies takes
+about 4 hours, most of it copying the matrices into
+`genetic_alteration_derived` (10 billion rows, about as many as
+production's).
+
 To point a Java cBioPortal at the copy, run it in ClickHouse mode
 (`clickhouse_mode=true`) with its database URLs set to the copy, as
 `test/java_oracle.sh start` does.

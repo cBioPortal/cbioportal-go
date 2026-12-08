@@ -21,7 +21,11 @@ type Config struct {
 	RawDB  string // go's staging database
 	RefDB  string // go's reference database
 	JavaDB string // the database in Java's schema, created if missing
-	Logf   func(format string, a ...any)
+	// Batch is the most studies one pass writes (0: all at once). Each
+	// pass is a complete write of its studies, in go's import order, so
+	// a datahub-sized first write never holds all studies' rows at once.
+	Batch int
+	Logf  func(format string, a ...any)
 }
 
 // Write brings cfg.JavaDB up to date with go's import. A new database gets
@@ -31,6 +35,17 @@ type Config struct {
 // cbioportal-core fills, numbered on from the ids already used, and their
 // rows of the *_derived tables.
 func Write(cfg Config) error {
+	for {
+		var more bool
+		if err := writePass(cfg, &more); err != nil || !more {
+			return err
+		}
+	}
+}
+
+// writePass writes at most cfg.Batch of the studies to write and sets more
+// when studies are left for another pass.
+func writePass(cfg Config, more *bool) error {
 	logf := cfg.Logf
 	if logf == nil {
 		logf = func(string, ...any) {}
@@ -72,11 +87,12 @@ func Write(cfg Config) error {
 			return err
 		}
 	}
-	removed, added, err := w.plan()
+	removed, added, left, err := w.plan()
 	if err != nil {
 		return err
 	}
-	logf("studies to delete: %d, to write: %d", len(removed), len(added))
+	*more = left > 0
+	logf("studies to delete: %d, to write: %d, left for the next pass: %d", len(removed), len(added), left)
 	if len(removed) > 0 {
 		if err := step("delete studies", func() error { return w.deleteStudies(removed) }); err != nil {
 			return err
@@ -363,7 +379,7 @@ func (w *writer) createSchema() error {
 // database by import time: it returns the studies to delete (changed or
 // gone from go) and writes _go_scope, the studies to write (changed or
 // new), in go's import order.
-func (w *writer) plan() (removed, added []string, err error) {
+func (w *writer) plan() (removed, added []string, left int, err error) {
 	q := func(sql string) (map[string]string, error) {
 		text, err := w.j.Execute(sql)
 		if err != nil {
@@ -380,11 +396,11 @@ func (w *writer) plan() (removed, added []string, err error) {
 	goStudies, err := q(fmt.Sprintf("SELECT c.study_id, toString(r.import_time) FROM `%s`.cancer_study c "+
 		"INNER JOIN `%s`.cancer_study r USING study_id FORMAT TabSeparatedRaw", w.cfg.DB, w.cfg.RawDB))
 	if err != nil {
-		return nil, nil, err
+		return nil, nil, 0, err
 	}
 	javaStudies, err := q("SELECT cancer_study_identifier, toString(import_date) FROM cancer_study FORMAT TabSeparatedRaw")
 	if err != nil {
-		return nil, nil, err
+		return nil, nil, 0, err
 	}
 	for id, t := range javaStudies {
 		if goStudies[id] != t {
@@ -398,12 +414,27 @@ func (w *writer) plan() (removed, added []string, err error) {
 	}
 	sort.Strings(removed)
 	sort.Strings(added)
+	if w.cfg.Batch > 0 && len(added) > w.cfg.Batch {
+		// A pass writes the first studies in go's import order.
+		order, err := w.j.Execute(fmt.Sprintf("SELECT study_id FROM `%s`.cancer_study ORDER BY internal_id FORMAT TabSeparatedRaw", w.cfg.DB))
+		if err != nil {
+			return nil, nil, 0, err
+		}
+		rank := map[string]int{}
+		for i, id := range strings.Fields(order) {
+			rank[id] = i
+		}
+		sort.SliceStable(added, func(a, b int) bool { return rank[added[a]] < rank[added[b]] })
+		left = len(added) - w.cfg.Batch
+		added = added[:w.cfg.Batch]
+		sort.Strings(added)
+	}
 	w.importTimes = map[string]string{}
 	for _, id := range added {
 		w.importTimes[id] = goStudies[id]
 	}
 	if _, err := w.j.Execute("CREATE TABLE _go_scope (study_id String) ENGINE = MergeTree ORDER BY study_id"); err != nil {
-		return nil, nil, err
+		return nil, nil, 0, err
 	}
 	if len(added) > 0 {
 		vals := make([]string, len(added))
@@ -411,10 +442,10 @@ func (w *writer) plan() (removed, added []string, err error) {
 			vals[i] = "('" + sqlString(s) + "')"
 		}
 		if _, err := w.j.Execute("INSERT INTO _go_scope VALUES " + strings.Join(vals, ", ")); err != nil {
-			return nil, nil, err
+			return nil, nil, 0, err
 		}
 	}
-	return removed, added, nil
+	return removed, added, left, nil
 }
 
 // idMaps numbers the written studies, their patients, samples, case lists
@@ -761,7 +792,10 @@ var studySteps = []studyStep{
 		"INNER JOIN (SELECT DISTINCT cancer_study_identifier, source_file, stage_table, profile_type " +
 		"FROM {g}.genetic_alteration_lines) l ON l.cancer_study_identifier = m.study_id AND l.source_file = m.source_file AND l.stage_table = m.stage_table " +
 		"INNER JOIN _go_profile p ON p.study_id = m.study_id AND p.profile_stable_id = l.profile_type " +
-		"GROUP BY p.genetic_profile_id, m.study_id, m.source_file, m.stage_table"},
+		"GROUP BY p.genetic_profile_id, m.study_id, m.source_file, m.stage_table" +
+		// Reading the lines in order keeps a buffer open per part, which a
+		// datahub-sized table does not fit in the memory cap.
+		" SETTINGS optimize_read_in_order = 0, optimize_distinct_in_order = 0, optimize_aggregation_in_order = 0"},
 	{"genetic_profile_samples (matrices)", "INSERT INTO genetic_profile_samples (genetic_profile_id, ordered_sample_list) " +
 		"SELECT genetic_profile_id, arrayStringConcat(arrayMap(i -> concat(toString(i), ','), ids)) FROM _go_matrix_file"},
 	// Each stored line, with its place in the file, which orders the copy
@@ -800,7 +834,11 @@ var studySteps = []studyStep{
 	{"_go_ga_line rows", "EACH FILE _go_ga_file INSERT INTO _go_ga_line " +
 		"SELECT {profile}, l.study_id, l.entity_stable_id, l.row_base, " +
 		"" + pickColumns("l.values") + " FROM {r}.generic_assay_matrix_lines l " +
-		"WHERE l.study_id = {study} AND l.source_file = {file} ORDER BY l.row_base LIMIT 1 BY l.entity_stable_id" + smallBlocks},
+		"WHERE l.study_id = {study} AND l.source_file = {file} AND (l.entity_stable_id, l.row_base) IN " +
+		// An entity's first line, found without sorting the lines' values,
+		// which for a methylation file do not fit in memory.
+		"(SELECT entity_stable_id, min(row_base) FROM {r}.generic_assay_matrix_lines " +
+		"WHERE study_id = {study} AND source_file = {file} GROUP BY entity_stable_id)" + smallBlocks},
 	// Entities are shared by all studies; a new one is numbered where it is
 	// first imported and keeps the properties of that study's file.
 	{"_go_ga_entity", "CREATE TABLE _go_ga_entity ENGINE = MergeTree ORDER BY id AS " +
@@ -812,8 +850,11 @@ var studySteps = []studyStep{
 		"SELECT id, 'GENERIC_ASSAY', entity_stable_id FROM _go_ga_entity"},
 	{"generic_entity_properties", "INSERT INTO generic_entity_properties (id, genetic_entity_id, name, value) " +
 		"SELECT toInt64({base seq_generic_entity_properties generic_entity_properties.id} + row_number() OVER (ORDER BY e.id, b.bucket, n)), e.id, kv.1, kv.2 " +
-		"FROM _go_ga_entity e INNER JOIN (SELECT study_id, entity_stable_id, any(properties) AS properties " +
-		"FROM {r}.generic_assay_entity_meta GROUP BY study_id, entity_stable_id) m " +
+		// Only the new entities' rows are read, one per entity, so the
+		// properties of all of datahub's entities are never held at once.
+		"FROM _go_ga_entity e INNER JOIN (SELECT study_id, entity_stable_id, properties FROM {r}.generic_assay_entity_meta " +
+		"WHERE (study_id, entity_stable_id) IN (SELECT study_id, entity_stable_id FROM _go_ga_entity) " +
+		"LIMIT 1 BY study_id, entity_stable_id) m " +
 		"ON m.study_id = e.study_id AND m.entity_stable_id = e.entity_stable_id " +
 		"ARRAY JOIN CAST(m.properties AS Array(Tuple(String, String))) AS kv, arrayEnumerate(mapKeys(m.properties)) AS n " +
 		"INNER JOIN _go_bucket b ON b.name = kv.1"},

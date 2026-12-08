@@ -58,7 +58,7 @@ func (w *writer) mutations() error {
 		"CREATE TABLE _go_event_base ENGINE = MergeTree ORDER BY first AS SELECT b.*, ifNull(x.mutation_event_id, 0) AS existing FROM (SELECT " +
 			"entrez, chr, start, end, lower(protein_change) AS k_pc, lower(tsa) AS k_tsa, lower(mutation_type) AS k_type, " +
 			"min((study, genetic_profile_id, file_num, row_num)) AS first, argMin((hugo, ref, tsa, protein_change, mutation_type, " +
-			"protein_position, v), (study, genetic_profile_id, file_num, row_num)) AS f " +
+			"protein_position), (study, genetic_profile_id, file_num, row_num)) AS f " +
 			"FROM _go_mut GROUP BY entrez, chr, start, end, k_pc, k_tsa, k_type) b " +
 			"LEFT JOIN (SELECT mutation_event_id, entrez_gene_id, ifNull(chr, '') AS chr, ifNull(start_position, 0) AS s, " +
 			"ifNull(end_position, 0) AS e, lower(ifNull(protein_change, '')) AS pc, lower(ifNull(tumor_seq_allele, '')) AS tsa, " +
@@ -85,10 +85,16 @@ func (w *writer) mutations() error {
 			"tumor_seq_allele, protein_change, mutation_type, ncbi_build, strand, variant_type, db_snp_rs, db_snp_val_status, " +
 			"refseq_mrna_id, codon_change, uniprot_accession, protein_pos_start, protein_pos_end, canonical_transcript, keyword) " +
 			"SELECT e.id, e.entrez, e.chr, e.start, e.end, e.f.2, e.f.3, e.f.4, e.f.5, " +
-			naPart("e.f.7['ncbi_build']") + ", " + naPart("e.f.7['strand']") + ", " + naPart("e.f.7['variant_type']") + ", " +
-			naPart("e.f.7['dbsnp_rs']") + ", " + naPart("e.f.7['dbsnp_val_status']") + ", " + naPart("e.f.7['refseq']") + ", " +
-			naPart("e.f.7['codons']") + ", " + naPart("e.f.7['swissprot']") + ", x.pos_start, x.pos_end, 1, x.keyword " +
-			"FROM _go_event e INNER JOIN _go_event_extra x ON x.id = e.id WHERE e.existing = 0",
+			naPart("m.v['ncbi_build']") + ", " + naPart("m.v['strand']") + ", " + naPart("m.v['variant_type']") + ", " +
+			naPart("m.v['dbsnp_rs']") + ", " + naPart("m.v['dbsnp_val_status']") + ", " + naPart("m.v['refseq']") + ", " +
+			naPart("m.v['codons']") + ", " + naPart("m.v['swissprot']") + ", e.pos_start, e.pos_end, 1, e.keyword " +
+			// The other MAF columns come from the event's first row, read
+			// here rather than kept through the grouping, where all rows'
+			// columns would not fit in memory.
+			"FROM _go_mut m INNER JOIN (SELECT e.id AS id, e.entrez AS entrez, e.chr AS chr, e.start AS start, e.end AS end, " +
+			"e.f AS f, e.first AS first, x.pos_start AS pos_start, x.pos_end AS pos_end, x.keyword AS keyword " +
+			"FROM _go_event e INNER JOIN _go_event_extra x ON x.id = e.id WHERE e.existing = 0) e " +
+			"ON e.first.1 = m.study AND e.first.2 = m.genetic_profile_id AND e.first.3 = m.file_num AND e.first.4 = m.row_num",
 		"INSERT INTO mutation (mutation_event_id, genetic_profile_id, sample_id, entrez_gene_id, center, sequencer, mutation_status, " +
 			"validation_status, tumor_seq_allele1, tumor_seq_allele2, matched_norm_sample_barcode, match_norm_seq_allele1, " +
 			"match_norm_seq_allele2, tumor_validation_allele1, tumor_validation_allele2, match_norm_validation_allele1, " +
