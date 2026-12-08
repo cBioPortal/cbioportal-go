@@ -411,7 +411,7 @@ These parts of the Java backend are left out of go:
 | Data access tokens other than `dat.method=oauth2` (the `uuid` and `jwt` methods) | They need a place to store tokens. Without `dat.method=oauth2`, the token endpoints return placeholders. |
 | SAML login pages, MSK sample id translation, MatchMiner | They depend on Spring Security or on services that only some deployments have. |
 | The URL shortener and the old `/api/proxy/*` endpoints | They pass requests on to Bitly and 3D Hotspots. The frontend no longer calls them. |
-| The chat sidebar and the OQL wizard (`/api/chat/**`, `/chat-sidebar/**`) | They pass requests on to a separate chat server that go does not run, and Java only serves them when `chat.sidebar.url` is set. go still passes `oql_wizard.enabled` to the frontend as `oql_wizard_enabled`, as Java does. |
+| The chat sidebar and the OQL wizard (`/api/chat/**`, `/chat-sidebar/**`) | They pass requests on to a separate chat server that go does not run, and Java only serves them when `chat.sidebar.url` is set. go still passes `oql_wizard.enabled` and `chat.sidebar.enabled` to the frontend as `oql_wizard_enabled` and `chat_sidebar_enabled`, as Java does. |
 
 Java has one more controller, `DocRedirectController` (`/api-docs`,
 `/swagger-ui.html`). Java does not turn it on, so it is not listed.

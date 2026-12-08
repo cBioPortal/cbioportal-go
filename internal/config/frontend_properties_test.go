@@ -66,3 +66,15 @@ func TestOQLWizardEnabled(t *testing.T) {
 		t.Errorf("oql_wizard_enabled = %v, want true", cfg["oql_wizard_enabled"])
 	}
 }
+
+// chat.sidebar.enabled reaches the frontend as chat_sidebar_enabled, and the
+// chat sidebar stays off unless the portal turns it on.
+func TestChatSidebarEnabled(t *testing.T) {
+	if cfg := FrontendConfig("/", nil, true); cfg["chat_sidebar_enabled"] != false {
+		t.Errorf("default chat_sidebar_enabled = %v, want false", cfg["chat_sidebar_enabled"])
+	}
+	cfg := FrontendConfig("/", map[string]string{"chat.sidebar.enabled": "true"}, true)
+	if cfg["chat_sidebar_enabled"] != true {
+		t.Errorf("chat_sidebar_enabled = %v, want true", cfg["chat_sidebar_enabled"])
+	}
+}

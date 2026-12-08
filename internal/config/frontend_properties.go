@@ -180,6 +180,7 @@ var FrontendProperties = []FrontendPropertyDef{
 	{"feature.study.export", "feature_study_export", strPtr("false")},
 	{"study_availability.enabled", "study_availability_enabled", strPtr("false")},
 	{"oql_wizard.enabled", "oql_wizard_enabled", strPtr("false")},
+	{"chat.sidebar.enabled", "chat_sidebar_enabled", strPtr("false")},
 	{"wsi.tile_server.url", "wsi_tile_server_url", nil},
 }
 
