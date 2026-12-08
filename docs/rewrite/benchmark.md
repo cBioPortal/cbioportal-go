@@ -34,10 +34,9 @@ These numbers come from real API traffic on 2026-10-06, 05:00–15:20 UTC.
   Most of go's extra cost in that window came from one slow query. That
   query now reads 127 MiB instead of 9.8 GiB
   ([details](#clickhouse-load-per-request)).
-- **Errors:** go returns "bad request" (HTTP 400) as often as Java on each
-  route. go had no server errors (5xx); Java had 60. Two cases still differ:
-  paths ending in `;` (Java 400, go 404) and some
-  `POST /api/studies/{id}/clinical-data/fetch` bodies.
+- **Errors:** go had no server errors (5xx) in the mirrored traffic; Java
+  had 60. The [nightly parity check](#parity) compares every status code with
+  Java's.
 - **Stability:** go never restarted or ran out of memory. Its pods peaked at
   131 MiB of the 2 GiB they are allowed. Java's pods restarted 7 times
   because they stopped answering health checks.
@@ -67,7 +66,6 @@ These numbers come from real API traffic on 2026-10-06, 05:00–15:20 UTC.
 
 - [Mirrored production traffic](#mirrored-production-traffic)
 - [Latency by route](#latency-by-route)
-- [Errors by status](#errors-by-status)
 - [Pods: CPU, memory, restarts](#pods-cpu-memory-restarts)
 - [Why go uses less memory](#why-go-uses-less-memory)
 - [ClickHouse load per request](#clickhouse-load-per-request)
@@ -129,21 +127,6 @@ Java has the faster median on small requests that repeat often, because its
 Redis cache answers them. Examples are the mutations and molecular-data GETs
 and the profile lists. go has the faster median on clinical data, samples and
 the fetch routes. go has the faster p99 on every busy route.
-
-## Errors by status
-
-| Window | 2xx Java / go | 400 Java / go | 404 Java / go | 5xx Java / go |
-|---|---|---|---|---|
-| 2026-10-06 | 90.7 / 91.1% | 3.5 / 2.9% | 4.8 / 5.4% | 60 (502, 500) / 0 |
-
-On each route the share of 400 errors is about the same. For example, the
-molecular-data GET is 1.3% on Java and 1.6% on go, and the mutations GET is
-19.3% and 20.0%. The overall numbers differ for two reasons:
-
-- Paths ending in `;`, such as `/api/genes/lookup/ACSL1;` (722 requests).
-  Java's firewall rejects them with 400. go answers 404.
-- `POST /api/studies/{id}/clinical-data/fetch`. Java rejected 55 of 202. go
-  answered all 22 that were mirrored to it.
 
 ## Pods: CPU, memory, restarts
 
