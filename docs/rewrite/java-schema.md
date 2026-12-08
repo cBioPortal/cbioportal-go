@@ -83,17 +83,21 @@ rules are surprising, and the copy follows them on purpose:
 | Some orders come from Java hash tables. | A study's `groups` are joined in the order of a Java `HashSet`. Mutation events are numbered in the order Java iterates each file's new events. |
 | Values keep their text. | Matrix values are stored as written, with a comma after each one. |
 | Some values are rounded through a 32-bit float. | GISTIC q-values and MutSig p-values. |
-| Some bugs are kept. | Allele-specific copy number rows have mutation event id 0. |
 | Missing text reads `NA`. | Most MAF and structural variant columns. |
 
 Numbering follows cbioportal-core's import order: studies in the order go
 imported them, and a study's files in the order of their meta files in the
 study folder, as go records it while it imports.
 
-One difference is on purpose. cbioportal-core's gene set import keeps the
-seed's gene set genes and entities, so a new gene set also lists the genes
-of the seed's gene set that had the same id. The copy lists only each gene
-set's own genes.
+Two differences are on purpose:
+
+- cbioportal-core's gene set import keeps the seed's gene set genes and
+  entities, so a new gene set also lists the genes of the seed's gene set
+  that had the same id. The copy lists only each gene set's own genes.
+- cbioportal-core writes allele-specific copy number with mutation event
+  id 0, which no mutation has, so Java shows no copy number with a
+  mutation. The copy links each row to its mutation, as the data of
+  www.cbioportal.org are.
 
 Rows that Java's API returns without sorting can come back in a different
 order. Java returns them in the order they are stored, which depends on

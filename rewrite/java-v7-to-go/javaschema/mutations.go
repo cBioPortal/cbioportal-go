@@ -135,15 +135,18 @@ func (w *writer) mutations() error {
 			"AND e.k_pc = lower(m.protein_change) AND e.k_tsa = lower(m.tsa) AND e.k_type = lower(m.mutation_type)) " +
 			"WHERE d.1 != '' OR d.3 != ''",
 		// Allele-specific copy number of the ASCN namespace, one row per
-		// MAF record. cbioportal-core writes them before it numbers the
-		// record's event, so their event id is 0.
+		// MAF record, linked to the record's event as www.cbioportal.org's
+		// data are. cbioportal-core 7.2.8 writes event id 0 instead, which
+		// no event has, so Java shows no copy number with a mutation.
 		"INSERT INTO allele_specific_copy_number (mutation_event_id, genetic_profile_id, sample_id, ascn_integer_copy_number, " +
 			"ascn_method, ccf_expected_copies_upper, ccf_expected_copies, clonal, minor_copy_number, expected_alt_copies, total_copy_number) " +
-			"SELECT 0, m.genetic_profile_id, m.sample, toInt64OrNull(m.v['ascn_ascn_integer_copy_number']), m.v['ascn_ascn_method'], " +
+			"SELECT e.id, m.genetic_profile_id, m.sample, toInt64OrNull(m.v['ascn_ascn_integer_copy_number']), m.v['ascn_ascn_method'], " +
 			"toFloat64OrNull(m.v['ascn_ccf_expected_copies_upper']), toFloat64OrNull(m.v['ascn_ccf_expected_copies']), " +
 			"multiIf(m.v['ascn_clonal'] = '', NULL, upper(m.v['ascn_clonal']) IN ('CLONAL', 'SUBCLONAL', 'INDETERMINATE', 'NA'), upper(m.v['ascn_clonal']), 'NA'), " +
 			"toInt64OrNull(m.v['ascn_minor_copy_number']), toInt64OrNull(m.v['ascn_expected_alt_copies']), toInt64OrNull(m.v['ascn_total_copy_number']) " +
 			"FROM _go_mut m INNER JOIN _go_profile p USING genetic_profile_id " +
+			"INNER JOIN _go_event e ON e.entrez = m.entrez AND e.chr = m.chr AND e.start = m.start AND e.end = m.end " +
+			"AND e.k_pc = lower(m.protein_change) AND e.k_tsa = lower(m.tsa) AND e.k_type = lower(m.mutation_type) " +
 			"WHERE has(arrayMap(x -> trimBoth(x), splitByChar(',', p.namespaces)), 'ASCN')",
 	}
 	for _, s := range steps {

@@ -100,7 +100,7 @@ var canonicals = []canonical{
 	{"mutation_count_by_keyword", "SELECT p.profile, c.* EXCEPT genetic_profile_id FROM {d}.mutation_count_by_keyword c " +
 		"INNER JOIN " + profileKey + " p USING genetic_profile_id"},
 	// cbioportal-core writes these rows with mutation_event_id 0, which no
-	// event has; such rows keep the 0.
+	// event has; such rows keep the 0, so the copy's linked rows differ.
 	{"allele_specific_copy_number", "SELECT p.profile, k.study, k.sample, a.mutation_event_id = 0, e.event, " +
 		"a.* EXCEPT (mutation_event_id, genetic_profile_id, sample_id) " +
 		"FROM {d}.allele_specific_copy_number a INNER JOIN " + profileKey + " p USING genetic_profile_id " +
@@ -164,6 +164,8 @@ var canonicals = []canonical{
 
 // knownDiffs are tables whose rows differ on purpose, with the reason.
 var knownDiffs = map[string]string{
+	"allele_specific_copy_number": "cbioportal-core writes allele-specific copy number with event id 0; the copy links " +
+		"each row to its mutation's event, as www.cbioportal.org's data are",
 	"geneset_gene": "cbioportal-core's gene set import keeps the seed's gene set genes, so a new gene set " +
 		"also lists the genes of the seed's gene set with the same id; go lists only the gene set's own genes",
 }

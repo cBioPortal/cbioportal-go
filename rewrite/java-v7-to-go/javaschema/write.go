@@ -160,6 +160,7 @@ var idColumns = map[string]map[string]string{
 var (
 	goTableRef = regexp.MustCompile("\\{([gr])\\}\\.`?([A-Za-z0-9_]+)`?")
 	baseRef    = regexp.MustCompile(`\{base ([a-z_]+) ([a-z_]+)\.([a-z_]+)\}`)
+	rawColRef  = regexp.MustCompile(`\{rcol ([a-z_]+)\.([a-z_]+) ([a-z]+)\}`)
 )
 
 // sql fills in a step's names. {f}.t is a table of go's reference
@@ -168,8 +169,21 @@ var (
 // their internal ids replaced by the Java database's (idColumns).
 // {base seq table.column} is the last id used of a sequence: the larger of
 // cbioportal_sequence_state's value and the column's largest value.
+// {rcol table.column alias} is alias.column where the staging table has
+// that column, which it has only when some study's file had it, else ''.
 func (w *writer) sql(s string) (string, error) {
 	var err error
+	s = rawColRef.ReplaceAllStringFunc(s, func(m string) string {
+		p := rawColRef.FindStringSubmatch(m)
+		cols, e := w.columns(w.cfg.RawDB, p[1])
+		if e != nil {
+			err = e
+		}
+		if slices.Contains(cols, p[2]) {
+			return p[3] + "." + p[2]
+		}
+		return "''"
+	})
 	s = baseRef.ReplaceAllStringFunc(s, func(m string) string {
 		p := baseRef.FindStringSubmatch(m)
 		n, e := w.base(p[1], p[2], p[3])
@@ -495,7 +509,8 @@ func (w *writer) cancerStudies() error {
 		if len(f) != 11 {
 			return fmt.Errorf("unexpected study row %q", line)
 		}
-		groups := `\N`
+		// A study without groups has empty groups on www.cbioportal.org.
+		groups := ""
 		if f[7] != "" {
 			groups = strings.Join(javaHashSetOrder(strings.Split(f[7], ";")), ";")
 		}
@@ -679,8 +694,9 @@ var studySteps = []studyStep{
 	// Resources: definitions, then the sample file's rows and those of the
 	// other files in import order.
 	{"resource_definition", "INSERT INTO resource_definition (resource_id, display_name, description, resource_type, " +
-		"open_by_default, priority, cancer_study_id) SELECT upper(d.resource_id), d.display_name, d.description, d.resource_type, " +
-		"toInt32(lower(d.open_by_default) = 'true'), if(d.priority = '', 1, toInt64(d.priority)), toInt64(c.internal_id) " +
+		"open_by_default, priority, cancer_study_id, custom_metadata) SELECT upper(d.resource_id), d.display_name, d.description, d.resource_type, " +
+		"toInt32(lower(d.open_by_default) = 'true'), if(d.priority = '', 1, toInt64(d.priority)), toInt64(c.internal_id), " +
+		"nullIf({rcol resource_definition.custom_metadata d}, '') " +
 		"FROM {r}.resource_definition d INNER JOIN {g}.cancer_study c USING study_id " +
 		"ORDER BY c.internal_id, d.file_num, d.row_num LIMIT 1 BY c.internal_id, upper(d.resource_id)"},
 	{"resource", "INSERT INTO resource (internal_id, resource_id, cancer_study_id, resource_scope, patient_id, sample_id, url) " +
@@ -756,19 +772,22 @@ var studySteps = []studyStep{
 
 	// Gene panels are shared by all studies. A gene is named by its Entrez
 	// id, or by its symbol or else an alias; a panel with a gene that does
-	// not resolve, or with two names of one gene, is left out.
+	// not resolve, or with two names of one gene, is left out. The raw table
+	// keeps each source's copy of a panel: the reference copy (no study) is
+	// taken first, else the first study's copy that resolves.
 	{"_go_panel_gene", "CREATE TABLE _go_panel_gene ENGINE = MergeTree ORDER BY gene_panel_id AS " +
-		"SELECT t.gene_panel_id AS gene_panel_id, any(t.description) AS description, count() AS tokens, " +
-		"groupArray(t.entrez) AS genes FROM (SELECT DISTINCT p.gene_panel_id, p.description, p.hugo_symbol, " +
+		"SELECT t.gene_panel_id AS gene_panel_id, t.study_id AS study_id, any(t.description) AS description, count() AS tokens, " +
+		"groupArray(t.entrez) AS genes FROM (SELECT DISTINCT p.study_id, p.gene_panel_id, p.description, p.hugo_symbol, " +
 		"multiIf(match(p.hugo_symbol, '^[0-9]+$'), e.entrez_gene_id, g.entrez_gene_id != 0, g.entrez_gene_id, a.entrez_gene_id) AS entrez " +
 		"FROM {r}.gene_panel p LEFT JOIN (SELECT entrez_gene_id FROM gene) e ON e.entrez_gene_id = toInt64OrZero(p.hugo_symbol) " +
 		"LEFT JOIN (SELECT upper(hugo_gene_symbol) AS sym, any(entrez_gene_id) AS entrez_gene_id FROM gene GROUP BY sym) g ON g.sym = upper(p.hugo_symbol) " +
 		"LEFT JOIN (SELECT upper(gene_alias) AS sym, min(entrez_gene_id) AS entrez_gene_id FROM gene_alias GROUP BY sym) a ON a.sym = upper(p.hugo_symbol)) t " +
-		"GROUP BY t.gene_panel_id"},
+		"GROUP BY t.gene_panel_id, t.study_id"},
 	{"_go_new_panel", "CREATE TABLE _go_new_panel ENGINE = MergeTree ORDER BY internal_id AS " +
 		"SELECT toInt64({base seq_gene_panel gene_panel.internal_id} + row_number() OVER (ORDER BY gene_panel_id)) AS internal_id, " +
-		"gene_panel_id, description, genes FROM _go_panel_gene WHERE NOT has(genes, 0) AND length(arrayDistinct(genes)) = tokens " +
-		"AND gene_panel_id NOT IN (SELECT stable_id FROM gene_panel)"},
+		"gene_panel_id, description, genes FROM (SELECT gene_panel_id, description, genes FROM _go_panel_gene " +
+		"WHERE NOT has(genes, 0) AND length(arrayDistinct(genes)) = tokens AND gene_panel_id NOT IN (SELECT stable_id FROM gene_panel) " +
+		"ORDER BY gene_panel_id, study_id != '', study_id LIMIT 1 BY gene_panel_id)"},
 	{"gene_panel", "INSERT INTO gene_panel (internal_id, stable_id, description) SELECT internal_id, gene_panel_id, description FROM _go_new_panel"},
 	{"gene_panel_list", "INSERT INTO gene_panel_list (internal_id, gene_id) SELECT internal_id, gene FROM _go_new_panel ARRAY JOIN genes AS gene"},
 	// The rows populate_derived_tables.sql adds for samples only in a
@@ -840,14 +859,20 @@ var studySteps = []studyStep{
 		"(SELECT entity_stable_id, min(row_base) FROM {r}.generic_assay_matrix_lines " +
 		"WHERE study_id = {study} AND source_file = {file} GROUP BY entity_stable_id)" + smallBlocks},
 	// Entities are shared by all studies; a new one is numbered where it is
-	// first imported and keeps the properties of that study's file.
+	// first imported and keeps the properties of that study's file. An
+	// entity that exists without properties, as one left by a write that
+	// stopped between the two steps, gets them here too (is_new = 0).
 	{"_go_ga_entity", "CREATE TABLE _go_ga_entity ENGINE = MergeTree ORDER BY id AS " +
-		"SELECT toInt64({base seq_genetic_entity genetic_entity.id} + row_number() OVER (ORDER BY first)) AS id, entity_stable_id, study_id " +
+		"SELECT toInt64({base seq_genetic_entity genetic_entity.id} + row_number() OVER (ORDER BY first)) AS id, entity_stable_id, study_id, 1 AS is_new " +
 		"FROM (SELECT entity_stable_id, min((genetic_profile_id, row_base)) AS first, argMin(study_id, (genetic_profile_id, row_base)) AS study_id " +
 		"FROM _go_ga_line WHERE entity_stable_id NOT IN (SELECT stable_id FROM genetic_entity WHERE entity_type = 'GENERIC_ASSAY' AND stable_id IS NOT NULL) " +
-		"GROUP BY entity_stable_id)"},
+		"GROUP BY entity_stable_id) " +
+		"UNION ALL SELECT ge.id, ge.stable_id, l.study_id, 0 FROM genetic_entity ge INNER JOIN " +
+		"(SELECT entity_stable_id, argMin(study_id, (genetic_profile_id, row_base)) AS study_id FROM _go_ga_line GROUP BY entity_stable_id) l " +
+		"ON l.entity_stable_id = ge.stable_id WHERE ge.entity_type = 'GENERIC_ASSAY' " +
+		"AND ge.id NOT IN (SELECT genetic_entity_id FROM generic_entity_properties)"},
 	{"genetic_entity (generic assay)", "INSERT INTO genetic_entity (id, entity_type, stable_id) " +
-		"SELECT id, 'GENERIC_ASSAY', entity_stable_id FROM _go_ga_entity"},
+		"SELECT id, 'GENERIC_ASSAY', entity_stable_id FROM _go_ga_entity WHERE is_new = 1"},
 	{"generic_entity_properties", "INSERT INTO generic_entity_properties (id, genetic_entity_id, name, value) " +
 		"SELECT toInt64({base seq_generic_entity_properties generic_entity_properties.id} + row_number() OVER (ORDER BY e.id, b.bucket, n)), e.id, kv.1, kv.2 " +
 		// Only the new entities' rows are read, one per entity, so the
