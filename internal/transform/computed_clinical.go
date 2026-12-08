@@ -16,8 +16,8 @@ import (
 //     the MAF or the gene panel matrix profile get a count, those profiled
 //     only through the `*_sequenced` case list (added later) get none.
 //   - FRACTION_GENOME_ALTERED: share of segmented length with |segment mean| >=
-//     0.2, rounded to 4 decimals (DaoCopyNumberSegment), as Java's
-//     Double.toString writes it ("1.0", "0.8079", "2.0E-4").
+//     0.2, written with exactly 4 decimals ("1.0000", "0.8079", "0.0002"), as
+//     FractionGenomeAlteredCalculator's BigDecimal does.
 //   - SAMPLE_COUNT (patient): the patient's number of samples
 //     (DaoPatient.createSampleCountClinicalData).
 //   - CANCER_TYPE and CANCER_TYPE_DETAILED, from each sample's
@@ -62,7 +62,7 @@ func computedClinicalAttributes(c *client, rawDB, targetDB string, hasMutations,
 				"round(sumIf(toFloat64OrZero(loc_end) - toFloat64OrZero(loc_start), abs(toFloat64OrZero(seg_mean)) >= 0.2) / "+
 				"sum(toFloat64OrZero(loc_end) - toFloat64OrZero(loc_start)), 4) AS fga "+
 				"FROM %s GROUP BY study_id, id HAVING sum(toFloat64OrZero(loc_end) - toFloat64OrZero(loc_start)) > 0)",
-			javaDoubleString4("fga"), segmentsSQL(rawDB)))
+			fourDecimals("fga"), segmentsSQL(rawDB)))
 	}
 	base, err := clinicalLongSQL(c, rawDB, "clinical_sample", "sample_id")
 	if err != nil {
@@ -143,10 +143,9 @@ func samplesPerPatient(c *client, rawDB, targetDB string) error {
 	return err
 }
 
-// javaDoubleString4 writes a value in [0, 1] rounded to 4 decimals as Java's
-// Double.toString does: at least one fractional digit, and scientific
-// notation below 1e-3.
-func javaDoubleString4(x string) string {
-	return fmt.Sprintf("multiIf(%[1]s = floor(%[1]s), concat(toString(toInt64(%[1]s)), '.0'), "+
-		"%[1]s < 0.001, concat(toString(toInt64(round(%[1]s * 10000))), '.0E-4'), toString(%[1]s))", x)
+// fourDecimals writes a value in [0, 1] with exactly four decimals, as
+// Java's BigDecimal with scale 4 prints it.
+func fourDecimals(x string) string {
+	n := "toInt64(round(" + x + " * 10000))"
+	return "concat(toString(intDiv(" + n + ", 10000)), '.', leftPad(toString(" + n + " % 10000), 4, '0'))"
 }

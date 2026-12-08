@@ -924,7 +924,7 @@ func molecularProfileSQL(c *client, rawDB string) string {
 	}
 	return fmt.Sprintf(
 		"SELECT molecular_profile_id, study_id, alteration_type AS molecular_alteration_type, datatype, name, description, "+
-			"show_in_analysis = 'true' AS show_profile_in_analysis_tab, profile_stable_id, generic_assay_type%s FROM `%s`.genetic_profile",
+			"NOT (upper(trimBoth(show_in_analysis)) = 'FALSE' OR (alteration_type = 'GENESET_SCORE' AND datatype = 'P-VALUE')) AS show_profile_in_analysis_tab, profile_stable_id, generic_assay_type%s FROM `%s`.genetic_profile",
 		extra, rawDB)
 }
 

@@ -215,7 +215,7 @@ func TestOracleMolecularProfileGenericAssayFields(t *testing.T) {
 	}
 }
 
-// FRACTION_GENOME_ALTERED reads as Java's Double.toString writes it.
+// FRACTION_GENOME_ALTERED reads with four decimals, as cbioportal-core writes it.
 func TestOracleFractionGenomeAlteredFormat(t *testing.T) {
 	requireAPI(t)
 	var d []map[string]any
@@ -229,7 +229,7 @@ func TestOracleFractionGenomeAlteredFormat(t *testing.T) {
 		got = append(got, x["sampleId"].(string)+"="+x["value"].(string))
 	}
 	sort.Strings(got)
-	wantEq(t, got, []string{"sample1=0.0", "sample2=1.0"})
+	wantEq(t, got, []string{"sample1=0.0000", "sample2=1.0000"})
 }
 
 // The density plot leaves the correlations unset when no sample has both
