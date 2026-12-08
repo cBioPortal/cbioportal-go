@@ -98,6 +98,9 @@ func writePass(cfg Config, more *bool) error {
 			return err
 		}
 	}
+	if err := w.runSteps(panelSteps, step, logf); err != nil {
+		return err
+	}
 	if len(added) == 0 {
 		return step("drop work tables", w.dropWorkTables)
 	}
@@ -109,18 +112,8 @@ func writePass(cfg Config, more *bool) error {
 			return err
 		}
 	}
-	for _, s := range studySteps {
-		missing, err := w.missingTables(s.sql)
-		if err != nil {
-			return err
-		}
-		if missing != "" {
-			logf("%s: skipped, no %s", s.name, missing)
-			continue
-		}
-		if err := step(s.name, func() error { return w.run(s.sql) }); err != nil {
-			return err
-		}
+	if err := w.runSteps(studySteps, step, logf); err != nil {
+		return err
 	}
 	for _, s := range []struct {
 		name string
@@ -167,6 +160,8 @@ var (
 // database. {g}.t and {r}.t are tables of go's portal and staging
 // databases, limited to the studies being written (_go_scope) and with
 // their internal ids replaced by the Java database's (idColumns).
+// {rall}.t is a staging table with all its rows, for data shared by all
+// studies.
 // {base seq table.column} is the last id used of a sequence: the larger of
 // cbioportal_sequence_state's value and the column's largest value.
 // {rcol table.column alias} is alias.column where the staging table has
@@ -205,6 +200,7 @@ func (w *writer) sql(s string) (string, error) {
 		}
 		return v
 	})
+	s = strings.ReplaceAll(s, "{rall}", "`"+w.cfg.RawDB+"`")
 	s = strings.ReplaceAll(s, "{f}", "`"+w.cfg.RefDB+"`")
 	return s, err
 }
@@ -567,7 +563,7 @@ func (w *writer) buckets() error {
 	return w.j.InsertStream("INSERT INTO _go_bucket FORMAT TabSeparated", &body)
 }
 
-var tableRef = regexp.MustCompile("(\\{[grf]\\})\\.`?([A-Za-z0-9_]+)|\\b(_go_[a-z_]+)\\b")
+var tableRef = regexp.MustCompile("(\\{(?:[grf]|rall)\\})\\.`?([A-Za-z0-9_]+)|\\b(_go_[a-z_]+)\\b")
 
 // missingTables names the first table a step reads that does not exist:
 // staging tables exist only when some study has that kind of file, and the
@@ -580,7 +576,7 @@ func (w *writer) missingTables(sql string) (string, error) {
 	for _, m := range tableRef.FindAllStringSubmatch(sql, -1) {
 		db, table := w.j.Database(), m[3]
 		if m[1] != "" {
-			db, table = map[string]string{"{g}": w.cfg.DB, "{r}": w.cfg.RawDB, "{f}": w.cfg.RefDB}[m[1]], m[2]
+			db, table = map[string]string{"{g}": w.cfg.DB, "{r}": w.cfg.RawDB, "{rall}": w.cfg.RawDB, "{f}": w.cfg.RefDB}[m[1]], m[2]
 		}
 		if table == creates {
 			continue
@@ -623,6 +619,25 @@ func nullIfEmpty(s string) string {
 
 type studyStep struct{ name, sql string }
 
+// runSteps runs steps in order through step. A step that reads a table
+// that does not exist is skipped and logged.
+func (w *writer) runSteps(steps []studyStep, step func(string, func() error) error, logf func(string, ...any)) error {
+	for _, s := range steps {
+		missing, err := w.missingTables(s.sql)
+		if err != nil {
+			return err
+		}
+		if missing != "" {
+			logf("%s: skipped, no %s", s.name, missing)
+			continue
+		}
+		if err := step(s.name, func() error { return w.run(s.sql) }); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
 // javaFloat is the value Java stores for a number it parses with
 // Float.parseFloat and writes to a Float64 column: the nearest 32-bit float,
 // widened. ClickHouse's own toFloat32 of some exponent forms is a step off,
@@ -636,6 +651,31 @@ func javaFloat(col string) string {
 func fourDecimals(col string) string {
 	n := "toInt64(round(toFloat64(" + col + ") * 10000))"
 	return "concat(toString(intDiv(" + n + ", 10000)), '.', leftPad(toString(" + n + " % 10000), 4, '0'))"
+}
+
+// panelSteps add the gene panels the Java database does not have yet.
+var panelSteps = []studyStep{
+	// Gene panels are shared by all studies, so every pass reads all of
+	// them, also the reference panels that belong to no study. A gene is named by its Entrez
+	// id, or by its symbol or else an alias; a panel with a gene that does
+	// not resolve, or with two names of one gene, is left out. The raw table
+	// keeps each source's copy of a panel: the reference copy (no study) is
+	// taken first, else the first study's copy that resolves.
+	{"_go_panel_gene", "CREATE TABLE _go_panel_gene ENGINE = MergeTree ORDER BY gene_panel_id AS " +
+		"SELECT t.gene_panel_id AS gene_panel_id, t.study_id AS study_id, any(t.description) AS description, count() AS tokens, " +
+		"groupArray(t.entrez) AS genes FROM (SELECT DISTINCT p.study_id, p.gene_panel_id, p.description, p.hugo_symbol, " +
+		"multiIf(match(p.hugo_symbol, '^[0-9]+$'), e.entrez_gene_id, g.entrez_gene_id != 0, g.entrez_gene_id, a.entrez_gene_id) AS entrez " +
+		"FROM {rall}.gene_panel p LEFT JOIN (SELECT entrez_gene_id FROM gene) e ON e.entrez_gene_id = toInt64OrZero(p.hugo_symbol) " +
+		"LEFT JOIN (SELECT upper(hugo_gene_symbol) AS sym, any(entrez_gene_id) AS entrez_gene_id FROM gene GROUP BY sym) g ON g.sym = upper(p.hugo_symbol) " +
+		"LEFT JOIN (SELECT upper(gene_alias) AS sym, min(entrez_gene_id) AS entrez_gene_id FROM gene_alias GROUP BY sym) a ON a.sym = upper(p.hugo_symbol)) t " +
+		"GROUP BY t.gene_panel_id, t.study_id"},
+	{"_go_new_panel", "CREATE TABLE _go_new_panel ENGINE = MergeTree ORDER BY internal_id AS " +
+		"SELECT toInt64({base seq_gene_panel gene_panel.internal_id} + row_number() OVER (ORDER BY gene_panel_id)) AS internal_id, " +
+		"gene_panel_id, description, genes FROM (SELECT gene_panel_id, description, genes FROM _go_panel_gene " +
+		"WHERE NOT has(genes, 0) AND length(arrayDistinct(genes)) = tokens AND gene_panel_id NOT IN (SELECT stable_id FROM gene_panel) " +
+		"ORDER BY gene_panel_id, study_id != '', study_id LIMIT 1 BY gene_panel_id)"},
+	{"gene_panel", "INSERT INTO gene_panel (internal_id, stable_id, description) SELECT internal_id, gene_panel_id, description FROM _go_new_panel"},
+	{"gene_panel_list", "INSERT INTO gene_panel_list (internal_id, gene_id) SELECT internal_id, gene FROM _go_new_panel ARRAY JOIN genes AS gene"},
 }
 
 // studySteps fill the tables cbioportal-core writes for each study, from
@@ -771,26 +811,6 @@ var studySteps = []studyStep{
 		"if(startsWith(p.source_stable_id, concat(p.study_id, '_')), p.source_stable_id, concat(p.study_id, '_', p.source_stable_id)) " +
 		"WHERE p.source_stable_id != '' AND (p.alteration_type = 'GENESET_SCORE' OR (p.alteration_type = 'MRNA_EXPRESSION' AND p.datatype = 'Z-SCORE'))"},
 
-	// Gene panels are shared by all studies. A gene is named by its Entrez
-	// id, or by its symbol or else an alias; a panel with a gene that does
-	// not resolve, or with two names of one gene, is left out. The raw table
-	// keeps each source's copy of a panel: the reference copy (no study) is
-	// taken first, else the first study's copy that resolves.
-	{"_go_panel_gene", "CREATE TABLE _go_panel_gene ENGINE = MergeTree ORDER BY gene_panel_id AS " +
-		"SELECT t.gene_panel_id AS gene_panel_id, t.study_id AS study_id, any(t.description) AS description, count() AS tokens, " +
-		"groupArray(t.entrez) AS genes FROM (SELECT DISTINCT p.study_id, p.gene_panel_id, p.description, p.hugo_symbol, " +
-		"multiIf(match(p.hugo_symbol, '^[0-9]+$'), e.entrez_gene_id, g.entrez_gene_id != 0, g.entrez_gene_id, a.entrez_gene_id) AS entrez " +
-		"FROM {r}.gene_panel p LEFT JOIN (SELECT entrez_gene_id FROM gene) e ON e.entrez_gene_id = toInt64OrZero(p.hugo_symbol) " +
-		"LEFT JOIN (SELECT upper(hugo_gene_symbol) AS sym, any(entrez_gene_id) AS entrez_gene_id FROM gene GROUP BY sym) g ON g.sym = upper(p.hugo_symbol) " +
-		"LEFT JOIN (SELECT upper(gene_alias) AS sym, min(entrez_gene_id) AS entrez_gene_id FROM gene_alias GROUP BY sym) a ON a.sym = upper(p.hugo_symbol)) t " +
-		"GROUP BY t.gene_panel_id, t.study_id"},
-	{"_go_new_panel", "CREATE TABLE _go_new_panel ENGINE = MergeTree ORDER BY internal_id AS " +
-		"SELECT toInt64({base seq_gene_panel gene_panel.internal_id} + row_number() OVER (ORDER BY gene_panel_id)) AS internal_id, " +
-		"gene_panel_id, description, genes FROM (SELECT gene_panel_id, description, genes FROM _go_panel_gene " +
-		"WHERE NOT has(genes, 0) AND length(arrayDistinct(genes)) = tokens AND gene_panel_id NOT IN (SELECT stable_id FROM gene_panel) " +
-		"ORDER BY gene_panel_id, study_id != '', study_id LIMIT 1 BY gene_panel_id)"},
-	{"gene_panel", "INSERT INTO gene_panel (internal_id, stable_id, description) SELECT internal_id, gene_panel_id, description FROM _go_new_panel"},
-	{"gene_panel_list", "INSERT INTO gene_panel_list (internal_id, gene_id) SELECT internal_id, gene FROM _go_new_panel ARRAY JOIN genes AS gene"},
 	// The rows populate_derived_tables.sql adds for samples only in a
 	// mutation case list are left to it.
 	{"sample_profile", "INSERT INTO sample_profile (sample_id, genetic_profile_id, panel_id) " +
