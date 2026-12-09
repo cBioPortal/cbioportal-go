@@ -130,6 +130,8 @@ func TestExpect(t *testing.T) {
 		{"GET", "/api/generic-assay-data/p/generic-assay/g?sortBy=value", "", "known-if-b-fails="},
 		{"POST", "/api/molecular-data/fetch?pageSize=2&pageNumber=0", `{"molecularProfileIds":["p"]}`, "known-if-a-subset="},
 		{"POST", "/api/genes/fetch?sortBy=hugoGeneSymbol", `["TP53"]`, "known-if-a-subset="},
+		{"POST", "/api/mutation-data-counts/fetch?projection=DETAILED&includeSampleIds=true", `{"genomicDataFilters":[{"hugoGeneSymbol":"TP53","profileType":"mutations"}],"studyViewFilter":{"studyIds":["s"]}}`, `known="with sample ids, Java's getMutationCountsByType`},
+		{"POST", "/api/mutation-data-counts/fetch?projection=DETAILED", `{"genomicDataFilters":[{"hugoGeneSymbol":"TP53","profileType":"mutations"}],"studyViewFilter":{"studyIds":["s"]}}`, ""},
 		{"POST", "/api/genes/fetch?geneIdType=HUGO_GENE_SYMBOL", `["TP53"]`, ""},
 		// Java 500s that go answers.
 		{"POST", "/api/clinical-data/fetch", `{}`, "known="},

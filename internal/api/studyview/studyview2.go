@@ -178,7 +178,7 @@ func (s Server) mutationDataCountsFetch(w http.ResponseWriter, r *http.Request) 
 				"AND variant_type = 'mutation' AND hugo_gene_symbol = %s", svf.scope().From(args, core.TGenomicEventDerived), filtered, gene)
 		extra := []struct{ label, value, sql string }{
 			{"Not Mutated", "NOT_MUTATED", fmt.Sprintf("SELECT count() AS n, arrayStringConcat(groupUniqArray(sample_unique_id), ',') AS ids FROM (%s) WHERE sample_unique_id NOT IN (%s)", profiled, mutated)},
-			{"Not Profiled", "NOT_PROFILED", fmt.Sprintf("SELECT count() AS n, arrayStringConcat(groupUniqArray(sample_unique_id), ',') AS ids FROM %s AND sample_unique_id NOT IN (%s)", core.ByStudies(svf.studyIDs()).From(args, core.TSampleDerived), profiled)},
+			{"Not Profiled", "NOT_PROFILED", fmt.Sprintf("SELECT count() AS n, arrayStringConcat(groupUniqArray(sample_unique_id), ',') AS ids FROM %s AND sample_unique_id IN (%s) AND sample_unique_id NOT IN (%s)", svf.scope().From(args, core.TSampleDerived), filtered, profiled)},
 		}
 		// The mapper's result map groups rows by gene and profile type: the
 		// not-mutated and not-profiled rows (always present, counts possibly

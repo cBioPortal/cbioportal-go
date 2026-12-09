@@ -22,12 +22,12 @@ them, go answers as Java does.
 Every fix and every added parameter is listed here, most with a test that
 keeps it working.
 
-**Summary.** The page has 150 entries:
+**Summary.** The page has 151 entries:
 
 | What go does | Entries | Meaning |
 |---|---|---|
 | Copied | 85 | go does the same thing as Java, on purpose. |
-| Fixed in go | 53 | Java gives an error or wrong data, or ignores a paging or sorting parameter, and go gives the right answer. |
+| Fixed in go | 54 | Java gives an error or wrong data, or ignores a paging or sorting parameter, and go gives the right answer. |
 | Added in go | 1 | go accepts a parameter that Java's endpoint does not have, so Java ignores it. Without the parameter, go answers as Java does. |
 | Can't match | 10 | Java gives a random or changing answer, so go cannot give the same one. |
 | Does not apply | 1 | The quirk has no counterpart in go. |
@@ -85,7 +85,7 @@ A few more terms used below:
 
 ## What go fixes
 
-This table collects all 53 fixes in one place (the two trailing-slash
+This table collects all 54 fixes in one place (the two trailing-slash
 entries share a row). It shows what a client gets
 from go that it would not get from Java. Most fixes are in the API. The
 last four are in the importer: go keeps data that Java throws away or
@@ -141,6 +141,7 @@ refuses, or stores less where Java stores empty rows.
 | Clinical data counts and bins for an attribute that some selected studies store per patient and others per sample | Java counts every sample of the selected patients, also samples outside the selection. | go counts only the selected samples. |
 | `clinical-data-counts` and `clinical-data-bin-counts` that ask only for attributes none of the selected studies has | Java fails with a 500 ("SQL exception"). | go answers with an empty list. |
 | Clinical data enrichments (`/api/not-ready-yet/clinical-data-enrichments/fetch`) for a categorical attribute that some of the groups' studies store per patient and others per sample | Java matches every value to its patient and then to each of the patient's samples in the group, so a sample's value counts once for every sample its patient has there. A patient with two samples counts twice, which inflates the score and the p-value. | go counts each sample's value once, as Java's older `/api/clinical-data-enrichments/fetch` does. |
+| `mutation-data-counts` with `projection=DETAILED` and `includeSampleIds=true` and a study view filter | Java builds the "Not Profiled" item from every sample of the studies, also samples the filter left out, so the count can be far too high. | go counts only the filtered samples, as `projection=SUMMARY` does. |
 | Import: `clinical_data_derived` | Java stores a row for every attribute and case, even empty ones. | go stores only real values. The API answers the same. |
 | Import: timeline rows | Java drops rows for patients not in the study, and rows with more fields than the header. | go keeps them. |
 | Import: a study with `add_global_case_list: true` and a case list of its own named `<study>_all` | The import stops, because the stable id is already taken. | go keeps the study's own list and adds no second copy. |
@@ -302,6 +303,7 @@ asks every crawler to stay away and the sitemaps answer 404, whatever
 | `genomic-data-counts` reports one NA ("not available") count, attached to one gene. It equals the filtered samples minus that gene's counts. | ClickhouseGenomicDataMapper.getCNACounts | Copied. go attaches it to the first gene. Java picks a gene at random (see [Nondeterminism](#nondeterminism)). | TestContractGenomicDataCountsNA |
 | `generic-assay-data-counts` with entity filters adds an NA row, even when its count is 0. | getGenericAssayDataCounts | Copied. | TestContractGenericAssayDataCounts |
 | `mutation-data-counts` with sample ids lists "Not Mutated" and "Not Profiled" as their own items, even when they are empty. | StudyViewColumnarServiceUtil | Copied. | TestContractMutationDataCountsWithSampleIDs |
+| `mutation-data-counts` with `projection=DETAILED` and `includeSampleIds=true` and a study view filter: the "Not Profiled" item. | ClickhouseGenomicDataMapper.getMutationCountsByType (the `all_samples` list is not filtered); cBioPortal/cbioportal#12543 | Fixed in go. Java lists every sample of the studies that has no mutation profile for the gene, also samples the filter left out, so the count can be far above the filtered cohort. go counts only the filtered samples, as `projection=SUMMARY` does. | TestContractMutationDataCountsNotProfiledFiltered, known.go |
 | `mutation-data-counts` without `genomicDataFilters` counts every mutated gene by mutation type (DETAILED and ID). SUMMARY returns an empty list. | ClickhouseGenomicDataMapper.getMutationCountsByType (an empty gene condition) | Copied. | TestContractMutationDataCountsWithoutFilters |
 | Clinical enrichments decide whether a value is a number with Java's `NumberUtils.isCreatable`. A whole number with a leading zero counts only if it is a valid octal number: `07` counts, `08` does not. | ClinicalDataEnrichmentUtil | Copied. | TestDecimalCreatable |
 | `clinical-data-counts` and `clinical-data-bin-counts` count an attribute that some selected studies store per patient and others per sample (a conflicting attribute) over every sample of the selected patients. Samples outside the selection are counted too, and the NA count shrinks by as many. | ClickhouseClinicalDataMapper (`getClinicalDataCountsQueryByStudyViewFilter`, isConflicting: filtered by patient, joined to all of the patient's samples); reported as [cBioPortal/cbioportal#12509](https://github.com/cBioPortal/cbioportal/issues/12509) | Fixed in go. go counts each selected sample once: its own value, or its patient's. | TestMixedLevelAttributes, known.go |

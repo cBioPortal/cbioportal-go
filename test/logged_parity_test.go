@@ -1,6 +1,7 @@
 package contract
 
 import (
+	"fmt"
 	"slices"
 	"strings"
 	"testing"
@@ -104,6 +105,55 @@ func TestContractMutationDataCountsWithSampleIDs(t *testing.T) {
 		}
 	}
 	t.Errorf("no Not Profiled item: %+v", d)
+}
+
+// With sample ids, the "Not Profiled" and "Not Mutated" items count only the
+// samples the study view filter selects. Java's all_samples CTE ignores the
+// filter and lists every sample of the studies as not profiled.
+func TestContractMutationDataCountsNotProfiledFiltered(t *testing.T) {
+	requireAPI(t)
+	type item struct {
+		ProfileType string `json:"profileType"`
+		Counts      []struct {
+			Count     int      `json:"count"`
+			SampleIDs []string `json:"sampleIds"`
+		} `json:"counts"`
+	}
+	filter := map[string]any{
+		"genomicDataFilters": []map[string]string{{"hugoGeneSymbol": "TP53", "profileType": "mutations"}},
+		"studyViewFilter": map[string]any{"sampleIdentifiers": []map[string]string{
+			{"studyId": "study_es_0", "sampleId": "TEST_SAMPLE_1"},
+			{"studyId": "study_es_0", "sampleId": "TCGA-A1-A0SJ-01"},
+		}},
+	}
+	var d []item
+	post(t, "/api/mutation-data-counts/fetch?projection=DETAILED&includeSampleIds=true", filter, &d)
+	got := map[string][]string{}
+	for _, it := range d {
+		if it.ProfileType == "Not Profiled" || it.ProfileType == "Not Mutated" {
+			wantEq(t, len(it.Counts), 1)
+			wantEq(t, it.Counts[0].Count, len(it.Counts[0].SampleIDs))
+			got[it.ProfileType] = it.Counts[0].SampleIDs
+		}
+	}
+	wantEq(t, fmt.Sprint(got["Not Profiled"]), "[study_es_0_TCGA-A1-A0SJ-01]")
+	wantEq(t, fmt.Sprint(got["Not Mutated"]), "[study_es_0_TEST_SAMPLE_1]")
+
+	// SUMMARY counts the same filtered samples.
+	var sum []struct {
+		Counts []struct {
+			Value string `json:"value"`
+			Count int    `json:"count"`
+		} `json:"counts"`
+	}
+	post(t, "/api/mutation-data-counts/fetch?projection=SUMMARY", filter, &sum)
+	for _, it := range sum {
+		for _, c := range it.Counts {
+			if c.Value == "NOT_PROFILED" {
+				wantEq(t, c.Count, 1)
+			}
+		}
+	}
 }
 
 // mutation-data-counts without genomicDataFilters: the DETAILED table counts

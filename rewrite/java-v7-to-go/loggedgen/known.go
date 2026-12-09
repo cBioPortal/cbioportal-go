@@ -75,6 +75,7 @@ var (
 	isMolecularData                  = pathIs(`^/api/(molecular-profiles/[^/]+/molecular-data(/fetch)?|molecular-data/fetch)$`)
 	isKeywordSorted                  = pathIs(`^/api/(legacy/studies|genes|(studies/[^/]+/)?patients)/?$`)
 	isMutationsFetch                 = pathIs(`^/api/(legacy/)?mutations/fetch$`)
+	isMutationDataCounts             = pathIs(`^/api/mutation-data-counts/fetch$`)
 	isDataBinCounts                  = pathIs(`^/api/(legacy/)?(genomic|generic-assay)-data-bin-counts/fetch$`)
 	isAltEnrichments                 = pathIs(`^/api/(legacy/)?alteration-enrichments/fetch$`)
 	isAlterationGeneTable            = pathIs(`^/api/(legacy/)?(mutated|cna|structuralvariant)-genes/fetch$`)
@@ -779,6 +780,12 @@ var expectations = []expectation{
 			return m == "POST" && isGenomicCounts(p) && strings.Count(b, `"hugoGeneSymbol"`) > 1
 		},
 		options: `known="Java's ClickhouseGenomicDataMapper attaches the request's single NA count to a gene ClickHouse picks; go attaches it to the first gene (docs/rewrite/java-quirks.md, can't match)"`,
+	},
+	{
+		match: func(m, p string, q url.Values, b string) bool {
+			return m == "POST" && isMutationDataCounts(p) && strings.EqualFold(q.Get("projection"), "DETAILED") && strings.EqualFold(q.Get("includeSampleIds"), "true")
+		},
+		options: `known="with sample ids, Java's getMutationCountsByType builds the Not Profiled item from every sample of the studies, ignoring the study view filter; go counts only the filtered samples (Fixed in go; docs/rewrite/java-quirks.md)"`,
 	},
 	{
 		match:   func(m, p string, q url.Values, b string) bool { return m == "POST" && isDataBinCounts(p) },
