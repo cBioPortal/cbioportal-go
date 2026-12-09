@@ -139,8 +139,8 @@ func (e javaError) Error() string { return "databin: " + string(e) }
 // Calculate computes the bins for one attribute; see the package
 // documentation for the meaning of unfiltered and filtered. attrID is copied
 // into every Bin. For clinical attributes it also drives the age-specific
-// first bin: automatic linear bins of an attribute whose id is AGE, AGE_* or
-// *_AGE_* start at 18 when the data reaches below 18 and the range is wide.
+// first bin: automatic linear bins of an attribute whose id is AGE, AGE_*,
+// *_AGE_* or *_AGE start at 18 when the data reaches below 18 and the range is wide.
 func Calculate(attrID string, unfiltered, filtered []Value, opts Options) (bins []Bin, err error) {
 	defer func() {
 		if r := recover(); r != nil {

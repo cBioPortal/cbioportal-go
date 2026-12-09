@@ -463,10 +463,10 @@ func calcExponent(d Decimal) int {
 	return d.precision() - int(d.scale) - 1
 }
 
-var ageAttributePattern = regexp.MustCompile(`^(?:(^AGE$)|(^AGE_.*)|(.*_AGE_.*)|(.*_AGE&))$`)
+var ageAttributePattern = regexp.MustCompile(`^(?:(^AGE$)|(^AGE_.*)|(.*_AGE_.*)|(.*_AGE$))$`)
 
-// isAgeAttribute mirrors DataBinHelper.isAgeAttribute, including its pattern
-// "(.*_AGE&)", which only matches ids ending in a literal "_AGE&".
+// isAgeAttribute mirrors DataBinHelper.isAgeAttribute: the id is AGE, or has
+// AGE as its first, last or an inner part between underscores.
 func isAgeAttribute(attributeID string) bool {
 	return ageAttributePattern.MatchString(attributeID)
 }

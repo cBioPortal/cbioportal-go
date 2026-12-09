@@ -182,3 +182,42 @@ func TestCalcInterquartileRangeApproximation(t *testing.T) {
 		})
 	}
 }
+
+// TestIsAgeAttribute mirrors Java's DataBinHelperTest.isAgeAttribute.
+func TestIsAgeAttribute(t *testing.T) {
+	for id, want := range map[string]bool{
+		"AGE":              true,
+		"AGE_AT_DIAGNOSIS": true,
+		"CURRENT_AGE_DEID": true,
+		"DIAGNOSIS_AGE":    true,
+		"CURRENT_AGE":      true,
+		"TUMOR_STAGE":      false,
+		"USAGE":            false,
+		"DIAGNOSIS_AGE&":   false,
+		"":                 false,
+	} {
+		if got := isAgeAttribute(id); got != want {
+			t.Errorf("isAgeAttribute(%q) = %v, want %v", id, got, want)
+		}
+	}
+}
+
+// TestLinearDataBinsAgeFirstBin mirrors Java's LinearDataBinnerTest: for ages
+// 17 to 95 the first bin is [15, 20], which starts at 18 for an age attribute.
+func TestLinearDataBinsAgeFirstBin(t *testing.T) {
+	var ages []Decimal
+	for i := 17; i <= 95; i++ {
+		ages = append(ages, decimalFromInt(int64(i)))
+	}
+	boxRange := closedRange(decimalFromInt(17), decimalFromInt(95))
+	for id, wantEighteen := range map[string]bool{
+		"AGE": true, "AGE_AT_DIAGNOSIS": true, "CURRENT_AGE_DEID": true,
+		"DIAGNOSIS_AGE": true, "CURRENT_AGE": true, "DX_AGE": true,
+		"TUMOR_SIZE": false, "TUMOR_STAGE": false,
+	} {
+		bins := linearDataBins(true, boxRange, ages, nil, nil, &id)
+		if got := bins[0].start.Cmp(decimalFromInt(18)) == 0; got != wantEighteen {
+			t.Errorf("%s: first bin starts at %s, starts at 18 = %v, want %v", id, bins[0].start, got, wantEighteen)
+		}
+	}
+}

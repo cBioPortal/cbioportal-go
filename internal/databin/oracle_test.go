@@ -18,6 +18,13 @@ package databin
 // filtered values. testdata/oracle_expected.txt holds, per case, the line
 // "CASE name", then "BIN special start end count" lines ("null" for absent
 // fields) and "DONE", or "ERR exception" when Java threw.
+//
+// Java reads the attribute id only to decide whether it is an age
+// (DataBinHelper.isAgeAttribute). The CA_AGE cases hold the bins of an age
+// attribute and the FOO_AGE& cases those of any other attribute, as the
+// pattern (.*_AGE$) of the Java release after v7.2.8 decides. The recording
+// ran under the pattern (.*_AGE&) of Java up to v7.2.8, with the two ids
+// the other way around.
 
 import (
 	"bufio"

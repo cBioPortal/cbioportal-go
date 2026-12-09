@@ -280,6 +280,13 @@ func hasMultiAlterationGeneQuery(body string) bool {
 	return false
 }
 
+// ageSuffixAttribute matches an attributeId that ends with _AGE in a body.
+var ageSuffixAttribute = regexp.MustCompile(`"attributeId"\s*:\s*"[^"]*_AGE"`)
+
+// binsAgeSuffixAttribute reports a clinical data bin request for an
+// attribute whose id ends with _AGE.
+func binsAgeSuffixAttribute(body string) bool { return ageSuffixAttribute.MatchString(body) }
+
 // restrictsAlterationFilter reports a body whose alteration filter turns an
 // include flag off or a tier off: the alterationEventTypes of an enrichment
 // request, or the alterationFilter of a study view filter.
@@ -797,6 +804,12 @@ var expectations = []expectation{
 			`and never removes the earlier ones, so Java also lists outdated counts; go counts the profile's mutations, which is one of Java's rows (Fixed in go; docs/rewrite/java-quirks.md)"`,
 	},
 	{
+		match: func(m, p string, q url.Values, b string) bool {
+			return m == "POST" && isClinicalBins(p) && binsAgeSuffixAttribute(b)
+		},
+		options: `known="Java through v7.2.8 does not treat an attribute whose id ends with _AGE as an age (DataBinHelper.isAgeAttribute has the pattern (.*_AGE&)), so its first bin does not start at 18; go starts it at 18, as Java does after cBioPortal/cbioportal#12418 (Fixed in go; docs/rewrite/java-quirks.md)"`,
+	},
+	{
 		match: func(m, p string, q url.Values, b string) bool { return m == "POST" && isClinicalBins(p) },
 		options: `known-if-mixed-level="for an attribute some selected studies store per patient and others per sample, Java's ClickhouseClinicalDataMapper counts every sample of the selected patients, also samples outside the selection; go counts the selected samples (Fixed in go; docs/rewrite/java-quirks.md)" known-if-na-multiple="when the filtered samples have no value for an attribute, Java's GetClinicalDataCountsUseCase adds an NA count ` +
 			`for each selected study that defines it and sums them, so the NA count is a multiple of the samples; go counts each sample once (Fixed in go; docs/rewrite/java-quirks.md)"`,
@@ -887,7 +900,7 @@ func expectUnslashed(method, path, rawQuery, body string, slashed bool) (options
 }
 
 // alterationEnrichmentsKnown is the expectation of the alteration enrichments.
-const alterationEnrichmentsKnown = `known="Java's AlterationEnrichmentUtil gives a group with no altered sample the whole group's profiled count, also for samples whose gene panel lacks the gene (as with MSK-IMPACT's several panels in one profile); go counts the samples profiled for the gene, and gives p = 1 where fewer than two groups are profiled for it, where Java gives 0 (Fixed in go; docs/rewrite/java-quirks.md)"`
+const alterationEnrichmentsKnown = `known="Java's AlterationEnrichmentUtil gives a group with no altered sample the whole group's profiled count, also for samples whose gene panel lacks the gene (as with MSK-IMPACT's several panels in one profile); go counts the samples profiled for the gene, and gives no p-value where no test can be run (fewer than two groups profiled for the gene, or more altered than profiled cases), where Java through v7.2.8 gives 0 (Fixed in go; docs/rewrite/java-quirks.md)"`
 
 // expectationOptions are the header options expect sets; annotate replaces
 // them.

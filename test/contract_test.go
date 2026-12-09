@@ -480,7 +480,7 @@ func TestContractPublicVirtualStudiesArray(t *testing.T) {
 // profiled count is per gene: the samples whose gene panel has the gene.
 // Java uses the whole group's count when no sample of the group has the
 // gene altered, so a gene off the group's panel counts every sample as
-// profiled. A gene profiled in only one group gets p = 1, as nothing is
+// profiled. A gene profiled in only one group has no p-value, as nothing is
 // compared.
 func TestContractAlterationEnrichmentsProfiledPerGene(t *testing.T) {
 	requireAPI(t)
@@ -503,8 +503,8 @@ func TestContractAlterationEnrichmentsProfiledPerGene(t *testing.T) {
 	}
 	for _, path := range []string{"/api/alteration-enrichments/fetch", "/api/legacy/alteration-enrichments/fetch"} {
 		var d []struct {
-			HugoGeneSymbol string  `json:"hugoGeneSymbol"`
-			PValue         float64 `json:"pValue"`
+			HugoGeneSymbol string   `json:"hugoGeneSymbol"`
+			PValue         *float64 `json:"pValue"`
 			Counts         []struct {
 				Name          string `json:"name"`
 				AlteredCount  int    `json:"alteredCount"`
@@ -520,7 +520,7 @@ func TestContractAlterationEnrichmentsProfiledPerGene(t *testing.T) {
 			found = true
 			for _, c := range r.Counts {
 				if c.Name == "panel" {
-					wantEq(t, []any{path, c.AlteredCount, c.ProfiledCount, r.PValue}, []any{path, 0, 0, 1.0})
+					wantEq(t, []any{path, c.AlteredCount, c.ProfiledCount, r.PValue == nil}, []any{path, 0, 0, true})
 				}
 			}
 		}

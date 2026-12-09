@@ -62,6 +62,8 @@ func TestExpect(t *testing.T) {
 		{"POST", "/api/not-ready-yet/clinical-data-enrichments/fetch", `{"groups":[]}`, "reltol=pValue:1e-6,score:1e-6"},
 		{"POST", "/api/alteration-enrichments/fetch", `{"molecularProfileCasesGroupFilter":[{"name":"a"},{"name":"b"},{"name":"c"}]}`, `known="Java's AlterationEnrichmentUtil`},
 		{"POST", "/api/genomic-data-counts/fetch", `{"genomicDataFilters":[{"hugoGeneSymbol":"CDKN2A","profileType":"cna"},{"hugoGeneSymbol":"MYC","profileType":"cna"}],"studyViewFilter":{"studyIds":["s"]}}`, "known="},
+		{"POST", "/api/clinical-data-bin-counts/fetch?dataBinMethod=STATIC", `{"attributes":[{"attributeId":"DIAGNOSIS_AGE"}],"studyViewFilter":{"studyIds":["s"]}}`, `known="Java through v7.2.8 does not treat`},
+		{"POST", "/api/clinical-data-bin-counts/fetch?dataBinMethod=STATIC", `{"attributes":[{"attributeId":"AGE_AT_DIAGNOSIS"}],"studyViewFilter":{"studyIds":["s"]}}`, "known-if-mixed-level="},
 		{"POST", "/api/genomic-data-counts/fetch", `{"genomicDataFilters":[{"hugoGeneSymbol":"CDKN2A","profileType":"cna"}],"studyViewFilter":{"studyIds":["s"]}}`, ""},
 		{"POST", "/api/molecular-profiles/p/mutations/fetch?projection=SUMMARY&pageSize=20000&pageNumber=18&sortBy=entrezGeneId", `{"sampleListId":"l"}`, `sortvalues=entrezGeneId known-if-same-sort-values="Java orders a profile's mutations by the gene only`},
 		{"POST", "/api/molecular-profiles/p/mutations/fetch?projection=DETAILED", `{"sampleIds":["a","b"]}`, "known-if-a-subset="},

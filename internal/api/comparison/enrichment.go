@@ -81,12 +81,13 @@ type CountSummary struct {
 }
 
 // AlterationEnrichment is one gene's alteration-enrichment row. cBioPortal
-// never populates its cytoband, so the null field is not serialized.
+// never populates its cytoband, so the null field is not serialized. The
+// p-value is left out when no test could be run for the gene.
 type AlterationEnrichment struct {
 	Counts         []CountSummary `json:"counts"`
 	EntrezGeneID   int64          `json:"entrezGeneId"`
 	HugoGeneSymbol string         `json:"hugoGeneSymbol"`
-	PValue         float64        `json:"pValue"`
+	PValue         *float64       `json:"pValue,omitempty"`
 }
 
 // alterationEnrichmentsFetch compares per-gene alteration frequencies across
@@ -236,26 +237,26 @@ func (s Server) alterationEnrichmentsFetch(w http.ResponseWriter, r *http.Reques
 	core.WriteJSON(w, out)
 }
 
-// enrichmentPValue follows AlterationEnrichmentScoreUtil: 0 when a group has
-// more altered than profiled cases, and 1 when fewer than two groups are
-// profiled for the gene, as nothing is compared (Java answers 0, the most
-// significant value).
-func enrichmentPValue(counts []CountSummary) float64 {
+// enrichmentPValue follows AlterationEnrichmentScoreUtil. It is nil when no
+// test can be run: fewer than two groups are profiled for the gene, or a
+// profiled group has more altered than profiled cases.
+func enrichmentPValue(counts []CountSummary) *float64 {
 	profiledGroups := 0
 	for _, c := range counts {
 		if c.ProfiledCount > 0 {
 			profiledGroups++
 			if c.AlteredCount > c.ProfiledCount {
-				return 0
+				return nil
 			}
 		}
 	}
 	if profiledGroups < 2 {
-		return 1
+		return nil
 	}
 	if len(counts) == 2 {
-		return stats.JavaFisherTwoTailed(counts[1].ProfiledCount-counts[1].AlteredCount, counts[1].AlteredCount,
+		p := stats.JavaFisherTwoTailed(counts[1].ProfiledCount-counts[1].AlteredCount, counts[1].AlteredCount,
 			counts[0].ProfiledCount-counts[0].AlteredCount, counts[0].AlteredCount)
+		return &p
 	}
 	// A row per group, as in Java. A group with no sample profiled for the
 	// gene is an empty row, which makes the test NaN and the p-value 1: the
@@ -266,9 +267,9 @@ func enrichmentPValue(counts []CountSummary) float64 {
 	}
 	p := stats.CommonsChiSquareTest(table)
 	if math.IsNaN(p) {
-		return 1
+		p = 1
 	}
-	return p
+	return &p
 }
 
 // profileStudies maps each molecular profile referenced by the groups to its study.
