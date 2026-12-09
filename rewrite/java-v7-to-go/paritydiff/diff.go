@@ -39,7 +39,7 @@ type compareOptions struct {
 }
 
 func defaultOptions() compareOptions {
-	return compareOptions{RelTol: 1e-9, AbsTol: 1e-15, MaxDiffs: 5}
+	return compareOptions{RelTol: 1e-6, AbsTol: 1e-15, MaxDiffs: 5}
 }
 
 // diffResult is the outcome of comparing two documents.

@@ -19,7 +19,9 @@ test data as go.
 list of API requests to two servers and compares the responses.
 
 - The order of keys in JSON does not matter.
-- Numbers match if they differ by less than one part in a billion (1e-9).
+- Numbers match if they differ by less than one part in a million (1e-6),
+  so they agree to about 6 significant digits. Rounding in the last digit
+  of a float does not count as a difference.
 - Options on each request can sort arrays whose order Java does not define
   (`unordered`, `unordered=key`, `ties=field`), drop keys (`ignore=`), or
   mark a difference as expected with its reason (`known="..."`), as

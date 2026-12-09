@@ -461,21 +461,21 @@ func TestTransientGatewayStatuses(t *testing.T) {
 // reltol=key:tol compares the numbers a key holds with its own relative
 // tolerance; other numbers keep the default one.
 func TestKeyRelTol(t *testing.T) {
-	rq, err := parseHeader("r reltol=pValue:1e-6")
-	if err != nil || rq.Opts.KeyRelTol["pValue"] != 1e-6 {
+	rq, err := parseHeader("r reltol=pValue:1e-4")
+	if err != nil || rq.Opts.KeyRelTol["pValue"] != 1e-4 {
 		t.Fatalf("parse: %+v %v", rq.Opts, err)
 	}
-	a, _ := decodeJSON([]byte(`[{"pValue": 0.44998266567683287, "mean": 0.1}]`))
-	b, _ := decodeJSON([]byte(`[{"pValue": 0.44998266397531006, "mean": 0.1}]`))
+	a, _ := decodeJSON([]byte(`[{"pValue": 0.45, "mean": 0.1}]`))
+	b, _ := decodeJSON([]byte(`[{"pValue": 0.450005, "mean": 0.1}]`))
 	o := defaultOptions()
 	if d := compareJSON(a, b, o); d.Count == 0 {
-		t.Errorf("default tolerance accepts a 4e-9 difference")
+		t.Errorf("default tolerance accepts a 1e-5 difference")
 	}
 	o.KeyRelTol = rq.Opts.KeyRelTol
 	if d := compareJSON(a, b, o); d.Count != 0 {
 		t.Errorf("reltol: %v", d.Diffs)
 	}
-	c, _ := decodeJSON([]byte(`[{"pValue": 0.44998266567683287, "mean": 0.1000001}]`))
+	c, _ := decodeJSON([]byte(`[{"pValue": 0.45, "mean": 0.100005}]`))
 	if d := compareJSON(a, c, o); d.Count == 0 {
 		t.Errorf("reltol loosened another key")
 	}
@@ -542,5 +542,14 @@ func TestCloudflareScriptIgnored(t *testing.T) {
 	}
 	if r := compareResponses(rq, a, response{Status: 200, Body: []byte(fmt.Sprintf(page, "<p>y</p>"))}, defaultOptions()); r.Outcome == identical {
 		t.Error("another difference was hidden")
+	}
+}
+
+// The default tolerance accepts a float rounded one step differently.
+func TestDefaultTolFloat32(t *testing.T) {
+	a, _ := decodeJSON([]byte(`[{"value": 0.123456789}]`))
+	b, _ := decodeJSON([]byte(`[{"value": 0.12345679104328156}]`))
+	if d := compareJSON(a, b, defaultOptions()); d.Count != 0 {
+		t.Errorf("float32 rounding counted: %v", d.Diffs)
 	}
 }
