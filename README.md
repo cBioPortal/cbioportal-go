@@ -6,8 +6,8 @@
 > **Experimental.** This is an experiment to rebuild
 > [cBioPortal](https://www.cbioportal.org) in the Go programming language. It
 > is not an official cBioPortal release. It is being tested on
-> api.cbioportal.org, where every night its answers are compared with the
-> Java backend's, but it may still differ from www.cbioportal.org in places.
+> api.cbioportal.org. Each night its answers are compared with the Java
+> backend's, but they may still differ from www.cbioportal.org in places.
 > For the official portal, go to <https://www.cbioportal.org>.
 
 cBioPortal is a website for exploring cancer genomics data. Its server side
