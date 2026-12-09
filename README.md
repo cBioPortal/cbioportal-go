@@ -2,6 +2,14 @@
 
 [![CI](https://github.com/cBioPortal/cbioportal-go/actions/workflows/ci.yml/badge.svg)](https://github.com/cBioPortal/cbioportal-go/actions/workflows/ci.yml)
 
+> [!WARNING]
+> **Experimental.** This is an experiment to rebuild
+> [cBioPortal](https://www.cbioportal.org) in the Go programming language. It
+> is not an official cBioPortal release. It is being tested on
+> api.cbioportal.org, where every night its answers are compared with the
+> Java backend's, but it may still differ from www.cbioportal.org in places.
+> For the official portal, go to <https://www.cbioportal.org>.
+
 cBioPortal is a website for exploring cancer genomics data. Its server side
 is written in Java. This project rewrites two parts of that server in Go:
 
@@ -17,7 +25,7 @@ Where it runs today:
 
 | Site | What it is |
 |---|---|
-| <https://api.cbioportal.org> | The public REST API, served by go since 6 November 2026. |
+| <https://api.cbioportal.org> | The public REST API, served by go as a test since 6 November 2026. |
 | <https://go.cbioportal.org> | The whole portal on go, with the same data as www.cbioportal.org. It reads a copy (a "mirror") of the production database, rebuilt within an hour after each import on production. |
 | <https://hub.cbioportal.org> | The whole portal on go, with every study on datahub's master branch, imported by go's own importer. |
 
