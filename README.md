@@ -2,13 +2,6 @@
 
 [![CI](https://github.com/cBioPortal/cbioportal-go/actions/workflows/ci.yml/badge.svg)](https://github.com/cBioPortal/cbioportal-go/actions/workflows/ci.yml)
 
-> [!WARNING]
-> **Experimental.** This is an experiment to rebuild
-> [cBioPortal](https://www.cbioportal.org) in the Go programming language. It
-> is not an official cBioPortal release. Its results may differ from
-> www.cbioportal.org, so do not use it for research or clinical decisions.
-> For the real portal, go to <https://www.cbioportal.org>.
-
 cBioPortal is a website for exploring cancer genomics data. Its server side
 is written in Java. This project rewrites two parts of that server in Go:
 
@@ -20,9 +13,16 @@ The data lives in ClickHouse, a database built for fast counting and
 summarizing over very large tables. The cBioPortal website itself (the
 frontend) runs on top without any changes.
 
-**Preview server:** <https://go.cbioportal.org> has the same data as
-www.cbioportal.org. It reads a copy (a "mirror") of the production database,
-which is rebuilt within an hour after each new import on production.
+Where it runs today:
+
+| Site | What it is |
+|---|---|
+| <https://api.cbioportal.org> | The public REST API, served by go since 6 November 2026. |
+| <https://go.cbioportal.org> | The whole portal on go, with the same data as www.cbioportal.org. It reads a copy (a "mirror") of the production database, rebuilt within an hour after each import on production. |
+| <https://hub.cbioportal.org> | The whole portal on go, with every study on datahub's master branch, imported by go's own importer. |
+
+www.cbioportal.org's website still runs on the Java backend. Its move to go
+is tracked in [#18](https://github.com/cBioPortal/cbioportal-go/issues/18).
 
 ## Contents
 
@@ -160,8 +160,8 @@ week. See [Testing](docs/testing.md) for details.
 |---|---|---|
 | Login | OAuth2/OpenID Connect login (`--login=required`, for example Keycloak). Optional sign-in on an open portal (`--login=optional`, for example Google and Microsoft, as on www). Access to studies based on the user's roles. Data access tokens for API clients (`dat.method=oauth2`). Login sessions stored in Redis (`--login-session-store=redis`). The Java portal's properties for all of these (`authenticate=oauth2`, `spring.security.oauth2.client.*`, `spring.session.store-type=redis`) work too; see [Configuration](docs/configuration.md#login-and-study-authorization). | SAML login, `authorization=true` (users listed in the database), and login providers that do not use OpenID (GitHub, Facebook). |
 | Saved sessions | Saved pages, virtual studies and custom data are kept in cBioPortal's session service (`session.service.url`). That service can be shared with existing portals and between copies of the API. A simpler built-in store also works for a single server. See [Configuration](docs/configuration.md#sessions). | When you read one virtual study or custom data set by its id, go returns every stored field. Java leaves out the owner, users, version and timestamps, and adds the filter's `uniqueStudyIds`. |
-| Importer | Tested on a handful of studies. | Testing against all of datahub, and against the checks in cbioportal-core's validator. |
-| API | 179 of the Java backend's 195 endpoints work (see [API coverage](docs/rewrite/api-coverage.md)). On real production traffic, every answer matches www or has a written reason why not (see [Benchmark](docs/rewrite/benchmark.md)). | Not served: the SAML login page, MatchMiner, the URL shortener, old proxy endpoints the website does not use, and an MSK-internal id lookup. The main remaining difference is the order of rows that tie when sorted. Java returns those in the order its importer inserted them. |
+| Importer | Imports every study on datahub's master branch for hub.cbioportal.org, and the changed studies of each datahub pull request for its preview site. A [study validator](docs/validator.md) checks the files first, as cbioportal-core's does. | It does not import for www.cbioportal.org yet: www's data still comes from the Java importer. |
+| API | 179 of the Java backend's 195 endpoints work (see [API coverage](docs/rewrite/api-coverage.md)). Each night, a sample of the previous day's www requests is sent to go and to Java on the same data, and every difference must have a written reason (see [Parity with Java](docs/rewrite/parity.md)). | Not served: the SAML login page, MatchMiner, the URL shortener, old proxy endpoints the website does not use, and an MSK-internal id lookup. Where Java answers an error or wrong data for a valid request, go answers the right data. Each case is listed in [Java quirks](docs/rewrite/java-quirks.md). |
 | Speed and memory | Large answers (clinical data, mutations, molecular and generic-assay data, copy number, structural variants, clinical events) are sent one row at a time. So a request for a whole 50,000-sample study stays under 100 MB of memory. | Some answers are still built fully in memory: pages sorted with `sortBy`, and the lists of samples, sample lists and profiles. Reading a whole profile of a very large study takes several seconds. Examples are expression enrichments and co-expression on TCGA PanCancer. |
 
 ## Documentation
