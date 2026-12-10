@@ -156,10 +156,11 @@ func nightlyRun(o runOptions) (clean bool, err error) {
 	return bad == 0, nil
 }
 
-// trackIssue posts the night's report as a comment on the open tracking
-// issue (labelled issueLabel, opened when there is none), rewrites the
-// issue's description with the goal and status, and closes it once the
-// goal of clean nights in a row is reached.
+// trackIssue posts the night's report as a comment on the tracking issue
+// (the latest labelled issueLabel, opened when there is none), rewrites
+// the issue's description with the goal and status, and closes it once the
+// goal of clean nights in a row is reached. A closed issue keeps getting
+// the nightly reports, and is opened again when a night breaks the streak.
 func trackIssue(o runOptions, run, text, day string, c Counts, nightLines []string, streak int) error {
 	gh := func(args ...string) (string, error) {
 		if o.dry {
@@ -179,9 +180,9 @@ func trackIssue(o runOptions, run, text, day string, c Counts, nightLines []stri
 		return os.WriteFile(status, []byte(statusBody(o.issueRepo, nightLines, links, streak, day)), 0o644)
 	}
 
-	issue := o.issue
+	issue, closed := o.issue, false
 	if issue == "" {
-		issue = openIssue(o.issueRepo)
+		issue, closed = trackingIssue(o.issueRepo)
 	}
 	if issue == "" {
 		labels, _ := exec.Command("gh", "label", "list", "-R", o.issueRepo, "--search", issueLabel,
@@ -231,7 +232,12 @@ func trackIssue(o runOptions, run, text, day string, c Counts, nightLines []stri
 	if _, err := gh("issue", "edit", issue, "-R", o.issueRepo, "--title", issueTitle, "--body-file", status); err != nil {
 		return err
 	}
-	if decideIssue(streak) == issueClose {
+	action := decideIssue(streak)
+	if closed && action == issueKeep {
+		_, err := gh("issue", "reopen", issue, "-R", o.issueRepo)
+		return err
+	}
+	if !closed && action == issueClose {
 		closing := filepath.Join(run, "close.md")
 		msg := fmt.Sprintf("Goal reached on %s: %d clean nights in a row (%d identical, %d known differences, %d Java nondeterministic of %d requests tonight).\n",
 			day, streak, c.Identical, c.Known, c.Nondeterministic, c.All)
@@ -259,13 +265,14 @@ func readLinks(path string) map[string]string {
 	return links
 }
 
-// openIssue is the number of the open tracking issue, or "" when there is
-// none.
-func openIssue(repo string) string {
-	out, _ := exec.Command("gh", "issue", "list", "-R", repo, "--state", "open", "--label", issueLabel,
-		"--json", "number", "-q", ".[].number").Output()
-	issue, _, _ := strings.Cut(strings.TrimSpace(string(out)), "\n")
-	return issue
+// trackingIssue is the number of the latest issue labelled issueLabel, and
+// whether it is closed, or "" when there is none.
+func trackingIssue(repo string) (issue string, closed bool) {
+	out, _ := exec.Command("gh", "issue", "list", "-R", repo, "--state", "all", "--label", issueLabel,
+		"--json", "number,state", "-q", ".[] | \"\\(.number) \\(.state)\"").Output()
+	first, _, _ := strings.Cut(strings.TrimSpace(string(out)), "\n")
+	issue, state, _ := strings.Cut(first, " ")
+	return issue, state == "CLOSED"
 }
 
 // refreshStatus rewrites the tracking issue's description from nights.txt
@@ -284,10 +291,10 @@ func refreshStatus(o runOptions) error {
 	}
 	issue := o.issue
 	if issue == "" {
-		issue = openIssue(o.issueRepo)
+		issue, _ = trackingIssue(o.issueRepo)
 	}
 	if issue == "" {
-		return die("no open issue labelled %s in %s", issueLabel, o.issueRepo)
+		return die("no issue labelled %s in %s", issueLabel, o.issueRepo)
 	}
 	cmd := exec.Command("gh", "issue", "edit", issue, "-R", o.issueRepo, "--body-file", "-")
 	cmd.Stdin, cmd.Stdout, cmd.Stderr = strings.NewReader(body), o.stdout, o.stderr
