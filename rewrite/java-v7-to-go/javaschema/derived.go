@@ -12,6 +12,10 @@ var goDerived = []struct {
 	table    string
 	override map[string]string
 	join     string
+	// perStudy copies one study at a time: these tables have a row per
+	// sample and gene or entity, billions for a few large studies, more
+	// than one query can insert within its time and memory limits.
+	perStudy bool
 }{
 	{table: "sample_to_gene_panel_derived"},
 	{table: "gene_panel_to_gene_derived"},
@@ -30,10 +34,11 @@ var goDerived = []struct {
 		"driver_tiers_filter_annotation": cnaDriver("driver_tiers_filter_annotation"),
 	}},
 	{table: "clinical_event_data_derived"},
-	{table: "genetic_alteration_derived"},
+	{table: "genetic_alteration_derived", perStudy: true},
 	// Generic assay entities have this database's ids.
 	{table: "generic_assay_data_derived", override: map[string]string{"genetic_entity_id": "e.id"},
-		join: " INNER JOIN (SELECT id, stable_id FROM genetic_entity WHERE entity_type = 'GENERIC_ASSAY') e ON e.stable_id = t.entity_stable_id"},
+		join:     " INNER JOIN (SELECT id, stable_id FROM genetic_entity WHERE entity_type = 'GENERIC_ASSAY') e ON e.stable_id = t.entity_stable_id",
+		perStudy: true},
 }
 
 func cnaDriver(col string) string {
@@ -135,8 +140,20 @@ func (w *writer) derived() error {
 		case "gene_panel_to_gene_derived":
 			q += " WHERE t.gene_panel_id NOT IN (SELECT gene_panel_id FROM gene_panel_to_gene_derived)"
 		}
-		if _, err := w.exec(q); err != nil {
-			return fmt.Errorf("%s: %w", d.table, err)
+		if !d.perStudy {
+			if _, err := w.exec(q); err != nil {
+				return fmt.Errorf("%s: %w", d.table, err)
+			}
+			continue
+		}
+		studies, err := w.scopeStudies()
+		if err != nil {
+			return err
+		}
+		for _, id := range studies {
+			if _, err := w.exec(q + " WHERE t.cancer_study_identifier = '" + sqlString(id) + "'"); err != nil {
+				return fmt.Errorf("%s of %s: %w", d.table, id, err)
+			}
 		}
 	}
 	if _, err := w.exec("INSERT INTO sample_profile (sample_id, genetic_profile_id, panel_id) " +
@@ -151,6 +168,15 @@ func (w *writer) derived() error {
 		}
 	}
 	return nil
+}
+
+// scopeStudies lists the studies being written (_go_scope).
+func (w *writer) scopeStudies() ([]string, error) {
+	text, err := w.j.Execute("SELECT study_id FROM _go_scope ORDER BY study_id FORMAT TabSeparatedRaw")
+	if err != nil {
+		return nil, err
+	}
+	return strings.Fields(text), nil
 }
 
 func (w *writer) columns(db, table string) ([]string, error) {
