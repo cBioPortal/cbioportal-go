@@ -486,12 +486,28 @@ func (w *writer) idMaps() error {
 	return nil
 }
 
+// publicStudySQL is the public flag of a staged study (r is its raw
+// cancer_study row): 0 when its meta_study.txt says study_access: private
+// (CancerStudyReader.publicStudy), else 1. A raw table staged without the
+// column holds only public studies.
+func publicStudySQL(rawColumns []string) string {
+	if slices.Contains(rawColumns, "study_access") {
+		return "toUInt8(trimBoth(r.study_access) != 'private')"
+	}
+	return "1"
+}
+
 // cancerStudies writes cancer_study. Its groups are joined in the order of
 // the Java HashSet cbioportal-core keeps them in, so it is written here
 // rather than in SQL.
 func (w *writer) cancerStudies() error {
+	rawCols, err := w.columns(w.cfg.RawDB, "cancer_study")
+	if err != nil {
+		return err
+	}
+	public := publicStudySQL(rawCols)
 	text, err := w.exec("SELECT c.internal_id, c.study_id, r.type_of_cancer, c.name, c.description, " +
-		"c.pmid, c.citation, upper(r.groups), toString(r.import_time), rg.reference_genome_id, c.status " +
+		"c.pmid, c.citation, upper(r.groups), toString(r.import_time), rg.reference_genome_id, c.status, " + public + " " +
 		"FROM {g}.cancer_study c INNER JOIN {r}.cancer_study r USING study_id " +
 		"LEFT JOIN reference_genome rg ON rg.name = if(c.reference_genome = '', 'hg19', c.reference_genome) " +
 		"ORDER BY c.internal_id FORMAT TabSeparatedRaw")
@@ -504,7 +520,7 @@ func (w *writer) cancerStudies() error {
 			continue
 		}
 		f := strings.Split(line, "\t")
-		if len(f) != 11 {
+		if len(f) != 12 {
 			return fmt.Errorf("unexpected study row %q", line)
 		}
 		// A study without groups has empty groups on www.cbioportal.org.
@@ -514,7 +530,7 @@ func (w *writer) cancerStudies() error {
 		}
 		// The import date stays empty until the study is written in full
 		// (importDates), so a run that stops partway writes it again.
-		row := []string{f[0], f[1], f[2], tsv(f[3]), tsv(f[4]), "1", nullIfEmpty(f[5]), nullIfEmpty(f[6]), groups, f[10], `\N`, f[9]}
+		row := []string{f[0], f[1], f[2], tsv(f[3]), tsv(f[4]), f[11], nullIfEmpty(f[5]), nullIfEmpty(f[6]), groups, f[10], `\N`, f[9]}
 		body.WriteString(strings.Join(row, "\t"))
 		body.WriteByte('\n')
 	}

@@ -224,13 +224,15 @@ func build(c *client, rawDB, targetDB, refDB string, full bool) ([]ViewCount, er
 	}
 
 	// status is cbioportal-core's DaoCancerStudy.Status ordinal: 1 (AVAILABLE)
-	// once a study is loaded, unless staging marks it otherwise; internal_id
-	// numbers the studies in import order.
+	// once a study is loaded, unless staging marks it otherwise; public_study
+	// is CancerStudyReader.publicStudy (public unless study_access is
+	// private); internal_id numbers the studies in import order.
 	if err := createView("cancer_study", fmt.Sprintf(
 		"SELECT c.study_id AS study_id, c.name AS name, c.short_name AS short_name, c.description AS description, "+
 			"c.type_of_cancer AS cancer_type_id, c.groups AS groups, c.pmid AS pmid, c.citation AS citation, "+
 			"c.reference_genome AS reference_genome, c.add_global_case_list = 'true' AS add_global_case_list, "+
-			"toInt64OrDefault(c.status, toInt64(1)) AS status, r.study_rank AS internal_id "+
+			"toInt64OrDefault(c.status, toInt64(1)) AS status, "+
+			"toUInt8(trimBoth(c.study_access) != 'private') AS public_study, r.study_rank AS internal_id "+
 			"FROM `%s`.cancer_study c LEFT JOIN (%s) r ON r.study_id = c.study_id", rawDB, studyRanksSQL(targetDB))); err != nil {
 		return nil, err
 	}

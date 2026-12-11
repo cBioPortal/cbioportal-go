@@ -218,8 +218,7 @@ const studySelectTmpl = "SELECT c.study_id AS studyId, c.cancer_type_id AS cance
 	"LEFT JOIN (" + cancerTypesSQL + ") t ON c.cancer_type_id = t.type_of_cancer_id"
 
 // studySelect reads the studies with their counts and cancer type. A study is
-// public when the portal cancer_study says so (public_study, built from a
-// production clone), else when its groups include PUBLIC.
+// public as State.StudyPublicSQL says: not when its study_access is private.
 func (s Server) studySelect() string {
 	return strings.NewReplacer("{public}", s.StudyPublicSQL("c."), "{status}", s.studyStatusSQL("c.")).Replace(studySelectTmpl)
 }

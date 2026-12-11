@@ -15,7 +15,7 @@ import (
 
 var studyMetaFields = []string{
 	"type_of_cancer", "name", "short_name", "description", "groups",
-	"pmid", "citation", "reference_genome", "add_global_case_list",
+	"pmid", "citation", "reference_genome", "add_global_case_list", "study_access",
 }
 
 func ingestStudyMeta(c *ch.Client, s *parser.Study, imported time.Time) error {
@@ -40,6 +40,16 @@ func ingestStudyMeta(c *ch.Client, s *parser.Study, imported time.Time) error {
 				c.Database(), table, strings.Join(defs, ", "))); err != nil {
 				return err
 			}
+		}
+		// A table staged by an older build lacks the columns added since.
+		var missing []string
+		for _, col := range studyMetaFields {
+			if len(existing) > 0 && !existing[col] {
+				missing = append(missing, fmt.Sprintf("`%s` String", col))
+			}
+		}
+		if err := addColumns(c, table, missing); err != nil {
+			return err
 		}
 		// import_time orders the studies as cbioportal-core numbers them: by
 		// import, a re-imported study last.

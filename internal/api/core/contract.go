@@ -1097,12 +1097,20 @@ func skipValue(b []byte, i int) int {
 }
 
 // StudyPublicSQL is the UInt8 public flag of a cancer_study row (alias is
-// the table alias with its dot, or empty).
+// the table alias with its dot, or empty): the model's public_study where it
+// has one, else the study_access its raw staging row holds (private makes the
+// study not public), else public, as cbioportal-core's
+// CancerStudyReader.publicStudy. It is the publicStudy field only; read
+// access never depends on it.
 func (s *State) StudyPublicSQL(alias string) string {
 	if s.ModelHasColumn("cancer_study", "public_study") {
 		return "toUInt8(" + alias + "public_study)"
 	}
-	return "toUInt8(position(" + alias + "groups, 'PUBLIC') > 0)"
+	if s.rawHasColumn("cancer_study", "study_access") {
+		return "toUInt8(" + alias + "study_id NOT IN (SELECT study_id FROM cbioportal_raw.cancer_study " +
+			"WHERE trimBoth(study_access) = 'private'))"
+	}
+	return "toUInt8(1)"
 }
 
 // StudyImportDates maps each study to its import time, formatted as Java's
