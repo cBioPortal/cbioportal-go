@@ -18,16 +18,6 @@ var studyMetaFields = []string{
 	"pmid", "citation", "reference_genome", "add_global_case_list",
 }
 
-// javaGroups is a study's groups as cbioportal-core keeps them
-// (CancerStudy.setGroupsInUpperCase): upper-cased, split at ";" into a Java
-// HashSet, and joined in that set's iteration order. No groups stay empty.
-func javaGroups(groups string) string {
-	if groups == "" {
-		return ""
-	}
-	return strings.Join(javaorder.HashSetOrder(strings.Split(strings.ToUpper(groups), ";")), ";")
-}
-
 func ingestStudyMeta(c *ch.Client, s *parser.Study, imported time.Time) error {
 	if len(s.Meta) == 0 {
 		return nil
@@ -71,7 +61,7 @@ func ingestStudyMeta(c *ch.Client, s *parser.Study, imported time.Time) error {
 	for _, f := range studyMetaFields {
 		v := s.Meta[f]
 		if f == "groups" {
-			v = javaGroups(v)
+			v = javaorder.StudyGroups(v)
 		}
 		values = append(values, v)
 	}

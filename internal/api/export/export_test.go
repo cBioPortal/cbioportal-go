@@ -8,19 +8,6 @@ import (
 	"github.com/cbioportal/cbioportal-go/internal/api/core"
 )
 
-func TestJavaGroups(t *testing.T) {
-	for in, want := range map[string]string{
-		"PUBLIC;GDAC;SU2C-PI3K": "SU2C-PI3K;PUBLIC;GDAC",
-		"public":                "PUBLIC",
-		"":                      "",
-		"a;A;b":                 "A;B",
-	} {
-		if got := javaGroups(in); got != want {
-			t.Errorf("javaGroups(%q) = %q, want %q", in, got, want)
-		}
-	}
-}
-
 func TestStableSampleID(t *testing.T) {
 	for in, want := range map[string]string{
 		"TCGA-A1-A0SB-01":         "TCGA-A1-A0SB-01",

@@ -2,7 +2,10 @@
 // order shows in cBioPortal's responses and stored data.
 package javaorder
 
-import "sort"
+import (
+	"sort"
+	"strings"
+)
 
 // HashMapOrder returns keys in the iteration order of a java.util.HashMap
 // (default capacity, grown as it fills) they were inserted into in the given
@@ -101,4 +104,19 @@ func HashSetIteration[T any](items []T, hash func(T) int32) []T {
 	}
 	sort.SliceStable(out, func(i, j int) bool { return bucket(out[i]) < bucket(out[j]) })
 	return out
+}
+
+// StudyGroups is a study's groups as cbioportal-core keeps them
+// (CancerStudy.setGroupsInUpperCase): upper-cased, split at ";" (Java's
+// String.split drops trailing empty parts) into a HashSet, and joined in that
+// set's iteration order. No groups stay empty.
+func StudyGroups(groups string) string {
+	if groups == "" {
+		return ""
+	}
+	parts := strings.Split(strings.ToUpper(groups), ";")
+	for len(parts) > 0 && parts[len(parts)-1] == "" {
+		parts = parts[:len(parts)-1]
+	}
+	return strings.Join(HashSetOrder(parts), ";")
 }

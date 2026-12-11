@@ -39,3 +39,18 @@ func TestJavaHashSetIteration(t *testing.T) {
 		t.Errorf("32 buckets: got %v", got)
 	}
 }
+
+func TestStudyGroups(t *testing.T) {
+	for in, want := range map[string]string{
+		"":                      "",
+		"COMPONC;SOLITD;PUBLIC": "SOLITD;COMPONC;PUBLIC",
+		"PUBLIC;GDAC;SU2C-PI3K": "SU2C-PI3K;PUBLIC;GDAC",
+		"public":                "PUBLIC",
+		"a;A;b":                 "A;B",
+		"PUBLIC;PUBLIC;":        "PUBLIC",
+	} {
+		if got := StudyGroups(in); got != want {
+			t.Errorf("StudyGroups(%q) = %q, want %q", in, got, want)
+		}
+	}
+}

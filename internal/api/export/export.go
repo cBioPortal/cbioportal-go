@@ -20,6 +20,7 @@ import (
 	"github.com/cbioportal/cbioportal-go/internal/api/studies"
 	ch "github.com/cbioportal/cbioportal-go/internal/clickhouse"
 	"github.com/cbioportal/cbioportal-go/internal/databin"
+	"github.com/cbioportal/cbioportal-go/internal/javaorder"
 	"github.com/cbioportal/cbioportal-go/internal/transform"
 )
 
@@ -316,41 +317,9 @@ func (e *studyExport) cancerStudyMetadata() error {
 		{"description", strp(m.Description)},
 		{"citation", opt(m.Citation)},
 		{"pmid", opt(m.Pmid)},
-		{"groups", strp(javaGroups(m.Groups))},
+		{"groups", strp(javaorder.StudyGroups(m.Groups))},
 		{"reference_genome", strp(genome)},
 	})
-}
-
-// javaGroups is how cbioportal-core stores a study's groups: upper-cased,
-// split on ';' into a HashSet, joined back with ';' in the set's order.
-func javaGroups(groups string) string {
-	if groups == "" {
-		return ""
-	}
-	parts := core.JavaSplit(strings.ToUpper(groups), ";")
-	capacity := 16
-	if need := int(float32(len(parts))/0.75) + 1; need > capacity {
-		for capacity < need {
-			capacity *= 2
-		}
-	}
-	buckets := make([][]string, capacity)
-	seen := map[string]bool{}
-	n := 0
-	for _, g := range parts {
-		if seen[g] {
-			continue
-		}
-		seen[g] = true
-		i := core.JavaSpread(core.JavaStringHash(g)) & int32(capacity-1)
-		buckets[i] = append(buckets[i], g)
-		n++
-	}
-	out := make([]string, 0, n)
-	for _, b := range buckets {
-		out = append(out, b...)
-	}
-	return strings.Join(out, ";")
 }
 
 // cancerType writes the study's cancer type and its ancestors
