@@ -101,13 +101,11 @@ func (s Server) genericAssayMetaByIDGet(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 	args := core.NewArgs()
-	out, err := s.genericAssayMetasWhere(fmt.Sprintf(
-		"study_id = %s AND profile_stable_id = %s", args.Str(m.StudyID), args.Str(m.StableID)), args)
-	if err != nil {
-		core.Fail(w, r, err)
-		return
-	}
-	core.WriteJSON(w, out)
+	out := core.NewJSONArray(w, r)
+	out.Finish(s.genericAssayMetaEach(fmt.Sprintf(
+		"study_id = %s AND profile_stable_id = %s", args.Str(m.StudyID), args.Str(m.StableID)), args, func(g GenericAssayMeta) error {
+		return out.Add(g)
+	}))
 }
 
 // GACountUnit is the case column generic assay chart counts count for a

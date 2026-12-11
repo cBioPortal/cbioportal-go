@@ -327,15 +327,37 @@ func genericAssayMetaSearch(term string, idOnly bool) func(GenericAssayMeta) boo
 	}
 }
 
+// entityOrderSQL orders entity ids as EntityLess does: by the number an id
+// starts with (0 without one), then by id.
+const entityOrderSQL = " ORDER BY toUInt64OrZero(extract(stableId, '^[0-9]+')), stableId"
+
 // genericAssayMetaEach calls fn with the metadata record of each entity
-// where selects, in genericAssayMetaList's order, building one record at a
-// time: the requested profiles can have hundreds of thousands of entities.
+// where selects, in genericAssayMetaList's order. ClickHouse sorts the rows
+// and they are read as they arrive, so one record is held at a time: the
+// requested profiles can have hundreds of thousands of entities.
 func (s Server) genericAssayMetaEach(where string, args *core.SQLArgs, fn func(GenericAssayMeta) error) error {
-	type entity struct {
-		id         string
-		keys, vals []string
+	// Of an entity's rows the last one counts, as when Java collects them
+	// into a map: a row is held until the next one shows it is not repeated.
+	var (
+		pending    GenericAssayMeta
+		hasPending bool
+	)
+	add := func(id string, keys, vals []string) error {
+		var m core.JavaStringMap
+		for k, key := range keys {
+			if vals[k] != "" {
+				m.Set(key, vals[k])
+			}
+		}
+		if hasPending && pending.StableID != id {
+			if err := fn(pending); err != nil {
+				return err
+			}
+		}
+		pending, hasPending = GenericAssayMeta{EntityType: "GENERIC_ASSAY", StableID: id, GenericEntityMetaProperties: m}, true
+		return nil
 	}
-	var all []entity
+	var err error
 	if len(s.RawColumns("generic_assay_entity_meta")) > 0 {
 		type propRow struct {
 			StableID string   `json:"stableId"`
@@ -345,43 +367,23 @@ func (s Server) genericAssayMetaEach(where string, args *core.SQLArgs, fn func(G
 		sql := fmt.Sprintf(
 			"SELECT entity_stable_id AS stableId, mapKeys(properties) AS keys, mapValues(properties) AS vals "+
 				"FROM cbioportal_raw.generic_assay_entity_meta "+
-				"WHERE entity_stable_id IN (SELECT entity_stable_id FROM cbioportal_raw.generic_assay_profile_entity WHERE %s)", where)
-		err := ch.QueryEachP(s.CH, sql, args.Params(sql), func(r *propRow) error {
-			all = append(all, entity{r.StableID, r.Keys, r.Values})
-			return nil
+				"WHERE entity_stable_id IN (SELECT entity_stable_id FROM cbioportal_raw.generic_assay_profile_entity WHERE %s)", where) + entityOrderSQL
+		err = ch.QueryEachP(s.CH, sql, args.Params(sql), func(r *propRow) error {
+			return add(r.StableID, r.Keys, r.Values)
 		})
-		if err != nil {
-			return err
-		}
 	} else {
 		sql := fmt.Sprintf(
 			"SELECT entity_stable_id AS stableId, any(name) AS name, any(description) AS description, any(url) AS url "+
-				"FROM %s WHERE %s GROUP BY entity_stable_id", genericAssaySource(s.State), where)
-		err := ch.QueryEachP(s.CH, sql, args.Params(sql), func(r *genericAssayMetaRow) error {
-			all = append(all, entity{r.StableID, []string{"NAME", "DESCRIPTION", "URL"}, []string{r.Name, r.Description, r.URL}})
-			return nil
+				"FROM %s WHERE %s GROUP BY entity_stable_id", genericAssaySource(s.State), where) + entityOrderSQL
+		err = ch.QueryEachP(s.CH, sql, args.Params(sql), func(r *genericAssayMetaRow) error {
+			return add(r.StableID, []string{"NAME", "DESCRIPTION", "URL"}, []string{r.Name, r.Description, r.URL})
 		})
-		if err != nil {
-			return err
-		}
 	}
-	// Of an entity's rows the last one counts, as when Java collects them
-	// into a map.
-	sort.SliceStable(all, func(i, j int) bool { return EntityLess(all[i].id, all[j].id) })
-	for i, e := range all {
-		if i+1 < len(all) && all[i+1].id == e.id {
-			continue
-		}
-		var m core.JavaStringMap
-		for k, key := range e.keys {
-			if e.vals[k] != "" {
-				m.Set(key, e.vals[k])
-			}
-		}
-		if err := fn(GenericAssayMeta{EntityType: "GENERIC_ASSAY", StableID: e.id, GenericEntityMetaProperties: m}); err != nil {
-			return err
-		}
-		all[i] = entity{}
+	if err != nil {
+		return err
+	}
+	if hasPending {
+		return fn(pending)
 	}
 	return nil
 }
