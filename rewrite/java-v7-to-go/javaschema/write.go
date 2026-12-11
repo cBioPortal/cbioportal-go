@@ -667,22 +667,24 @@ func optionalText(v string) string {
 var panelSteps = []studyStep{
 	// Gene panels are shared by all studies, so every pass reads all of
 	// them, also the reference panels that belong to no study. A gene is named by its Entrez
-	// id, or by its symbol or else an alias; a panel with a gene that does
-	// not resolve, or with two names of one gene, is left out. The raw table
+	// id, or by its symbol or else an alias. As in go's own gene_panel, a
+	// gene that does not resolve is left out and a gene named twice is
+	// listed once; a panel with no gene left is not written. The raw table
 	// keeps each source's copy of a panel: the reference copy (no study) is
-	// taken first, else the first study's copy that resolves.
+	// taken first, else the first study's copy.
 	{"_go_panel_gene", "CREATE TABLE _go_panel_gene ENGINE = MergeTree ORDER BY gene_panel_id AS " +
-		"SELECT t.gene_panel_id AS gene_panel_id, t.study_id AS study_id, any(t.description) AS description, count() AS tokens, " +
+		"SELECT t.gene_panel_id AS gene_panel_id, t.study_id AS study_id, any(t.description) AS description, " +
 		"groupArray(t.entrez) AS genes FROM (SELECT DISTINCT p.study_id, p.gene_panel_id, p.description, p.hugo_symbol, " +
-		"multiIf(match(p.hugo_symbol, '^[0-9]+$'), e.entrez_gene_id, g.entrez_gene_id != 0, g.entrez_gene_id, a.entrez_gene_id) AS entrez " +
+		"multiIf(match(p.hugo_symbol, '^[+-]?[0-9]+$'), e.entrez_gene_id, g.entrez_gene_id != 0, g.entrez_gene_id, a.entrez_gene_id) AS entrez " +
 		"FROM {rall}.gene_panel p LEFT JOIN (SELECT entrez_gene_id FROM gene) e ON e.entrez_gene_id = toInt64OrZero(p.hugo_symbol) " +
 		"LEFT JOIN (SELECT upper(hugo_gene_symbol) AS sym, any(entrez_gene_id) AS entrez_gene_id FROM gene GROUP BY sym) g ON g.sym = upper(p.hugo_symbol) " +
 		"LEFT JOIN (SELECT upper(gene_alias) AS sym, min(entrez_gene_id) AS entrez_gene_id FROM gene_alias GROUP BY sym) a ON a.sym = upper(p.hugo_symbol)) t " +
 		"GROUP BY t.gene_panel_id, t.study_id"},
 	{"_go_new_panel", "CREATE TABLE _go_new_panel ENGINE = MergeTree ORDER BY internal_id AS " +
 		"SELECT toInt64({base seq_gene_panel gene_panel.internal_id} + row_number() OVER (ORDER BY gene_panel_id)) AS internal_id, " +
-		"gene_panel_id, description, genes FROM (SELECT gene_panel_id, description, genes FROM _go_panel_gene " +
-		"WHERE NOT has(genes, 0) AND length(arrayDistinct(genes)) = tokens AND gene_panel_id NOT IN (SELECT stable_id FROM gene_panel) " +
+		"gene_panel_id, description, genes FROM (SELECT gene_panel_id, description, genes FROM (SELECT gene_panel_id, study_id, description, " +
+		"arrayFilter(g -> g != 0, arrayDistinct(genes)) AS genes FROM _go_panel_gene) " +
+		"WHERE notEmpty(genes) AND gene_panel_id NOT IN (SELECT stable_id FROM gene_panel) " +
 		"ORDER BY gene_panel_id, study_id != '', study_id LIMIT 1 BY gene_panel_id)"},
 	{"gene_panel", "INSERT INTO gene_panel (internal_id, stable_id, description) SELECT internal_id, gene_panel_id, description FROM _go_new_panel"},
 	{"gene_panel_list", "INSERT INTO gene_panel_list (internal_id, gene_id) SELECT internal_id, gene FROM _go_new_panel ARRAY JOIN genes AS gene"},
