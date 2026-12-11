@@ -273,7 +273,7 @@ func Scan(dir string) (*Study, error) {
 			Datatype:                    dt,
 			StableID:                    meta.Get("stable_id"),
 			ProfileName:                 meta.Get("profile_name"),
-			ProfileDescription:          meta.Get("profile_description"),
+			ProfileDescription:          strings.ReplaceAll(meta.Get("profile_description"), "\t", " "),
 			ShowInAnalysis:              meta.Get("show_profile_in_analysis_tab"),
 			GenericAssayType:            meta.Get("generic_assay_type"),
 			Namespaces:                  meta.Get("namespaces"),
