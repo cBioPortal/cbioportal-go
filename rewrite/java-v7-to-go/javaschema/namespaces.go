@@ -5,6 +5,8 @@ import (
 	"fmt"
 	"sort"
 	"strings"
+
+	"github.com/cbioportal/cbioportal-go/internal/javaorder"
 )
 
 // recordTables are the staged record tables whose rows can carry namespace
@@ -179,7 +181,7 @@ func javaHashMapOrder(keys []string) []string {
 		}
 	}
 	sort.SliceStable(unique, func(i, j int) bool {
-		return javaHashBucket(unique[i], capacity) < javaHashBucket(unique[j], capacity)
+		return javaorder.HashBucket(unique[i], capacity) < javaorder.HashBucket(unique[j], capacity)
 	})
 	return unique
 }

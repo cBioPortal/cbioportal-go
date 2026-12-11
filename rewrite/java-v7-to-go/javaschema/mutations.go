@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"github.com/cbioportal/cbioportal-go/internal/api/core"
+	"github.com/cbioportal/cbioportal-go/internal/javaorder"
 )
 
 // naPart is a MAF value as cbioportal-core reads most columns
@@ -175,7 +176,7 @@ func (w *writer) eventIDs() error {
 	var batchKey string
 	var next int64
 	flush := func() error {
-		for _, e := range javaHashSetIteration(batch, func(e event) int32 { return e.hash }) {
+		for _, e := range javaorder.HashSetIteration(batch, func(e event) int32 { return e.hash }) {
 			if err := ins.add(fmt.Sprintf("%s\t%d\n", e.first, next)); err != nil {
 				return err
 			}
@@ -218,12 +219,12 @@ func mutationEventHash(entrez int64, chr string, start, end int64, proteinChange
 	long := func(v int64) int32 { return int32(v ^ int64(uint64(v)>>32)) }
 	h := int32(3)
 	h = 37*h + int32(entrez)
-	h = 37*h + javaStringHash(strings.ToUpper(chr))
+	h = 37*h + javaorder.StringHash(strings.ToUpper(chr))
 	h = 37*h + long(start)
 	h = 37*h + long(end)
-	h = 37*h + javaStringHash(strings.ToUpper(proteinChange))
-	h = 37*h + javaStringHash(strings.ToUpper(tumorSeqAllele))
-	h = 37*h + javaStringHash(strings.ToUpper(mutationType))
+	h = 37*h + javaorder.StringHash(strings.ToUpper(proteinChange))
+	h = 37*h + javaorder.StringHash(strings.ToUpper(tumorSeqAllele))
+	h = 37*h + javaorder.StringHash(strings.ToUpper(mutationType))
 	return h
 }
 

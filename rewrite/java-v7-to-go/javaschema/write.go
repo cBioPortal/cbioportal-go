@@ -12,6 +12,7 @@ import (
 	"time"
 
 	ch "github.com/cbioportal/cbioportal-go/internal/clickhouse"
+	"github.com/cbioportal/cbioportal-go/internal/javaorder"
 )
 
 // Config names the databases of one go import and the database to write.
@@ -509,7 +510,7 @@ func (w *writer) cancerStudies() error {
 		// A study without groups has empty groups on www.cbioportal.org.
 		groups := ""
 		if f[7] != "" {
-			groups = strings.Join(javaHashSetOrder(strings.Split(f[7], ";")), ";")
+			groups = strings.Join(javaorder.HashSetOrder(strings.Split(f[7], ";")), ";")
 		}
 		// The import date stays empty until the study is written in full
 		// (importDates), so a run that stops partway writes it again.
@@ -557,7 +558,7 @@ func (w *writer) buckets() error {
 	var body bytes.Buffer
 	for _, name := range strings.Split(strings.TrimRight(text, "\n"), "\n") {
 		if name != "" {
-			fmt.Fprintf(&body, "%s\t%d\n", tsv(name), javaHashBucket(name, 16))
+			fmt.Fprintf(&body, "%s\t%d\n", tsv(name), javaorder.HashBucket(name, 16))
 		}
 	}
 	return w.j.InsertStream("INSERT INTO _go_bucket FORMAT TabSeparated", &body)

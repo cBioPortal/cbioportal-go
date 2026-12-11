@@ -8,6 +8,7 @@ import (
 	"time"
 
 	ch "github.com/cbioportal/cbioportal-go/internal/clickhouse"
+	"github.com/cbioportal/cbioportal-go/internal/javaorder"
 	"github.com/cbioportal/cbioportal-go/internal/parser"
 	"golang.org/x/sync/errgroup"
 )
@@ -15,6 +16,16 @@ import (
 var studyMetaFields = []string{
 	"type_of_cancer", "name", "short_name", "description", "groups",
 	"pmid", "citation", "reference_genome", "add_global_case_list",
+}
+
+// javaGroups is a study's groups as cbioportal-core keeps them
+// (CancerStudy.setGroupsInUpperCase): upper-cased, split at ";" into a Java
+// HashSet, and joined in that set's iteration order. No groups stay empty.
+func javaGroups(groups string) string {
+	if groups == "" {
+		return ""
+	}
+	return strings.Join(javaorder.HashSetOrder(strings.Split(strings.ToUpper(groups), ";")), ";")
 }
 
 func ingestStudyMeta(c *ch.Client, s *parser.Study, imported time.Time) error {
@@ -58,7 +69,11 @@ func ingestStudyMeta(c *ch.Client, s *parser.Study, imported time.Time) error {
 
 	values := []string{s.StudyID}
 	for _, f := range studyMetaFields {
-		values = append(values, s.Meta[f])
+		v := s.Meta[f]
+		if f == "groups" {
+			v = javaGroups(v)
+		}
+		values = append(values, v)
 	}
 	quoted := make([]string, len(values))
 	for i, v := range values {

@@ -2,6 +2,8 @@
 // order shows in cBioPortal's responses and stored data.
 package javaorder
 
+import "sort"
+
 // HashMapOrder returns keys in the iteration order of a java.util.HashMap
 // (default capacity, grown as it fills) they were inserted into in the given
 // order.
@@ -45,4 +47,58 @@ func StringHash(s string) int32 {
 // Spread is HashMap.hash: the high bits folded into the low bits.
 func Spread(h int32) int32 {
 	return h ^ int32(uint32(h)>>16)
+}
+
+// HashSetOrder lists items in the order Java iterates
+// `new HashSet<String>(Arrays.asList(items))`: duplicates dropped, then by
+// hash bucket of the final table, and in order of insertion within a
+// bucket. cbioportal-core stores study groups so.
+func HashSetOrder(items []string) []string {
+	// HashSet(Collection) sizes its table for the collection, at least 16
+	// buckets, rounded up to a power of two; it doubles past 3/4 full.
+	capacity := 16
+	for want := int(float32(len(items))/0.75) + 1; capacity < want; {
+		capacity *= 2
+	}
+	var unique []string
+	seen := map[string]bool{}
+	for _, s := range items {
+		if seen[s] {
+			continue
+		}
+		seen[s] = true
+		unique = append(unique, s)
+		if float64(len(unique)) > 0.75*float64(capacity) {
+			capacity *= 2
+		}
+	}
+	bucket := func(s string) int { return HashBucket(s, capacity) }
+	sort.SliceStable(unique, func(i, j int) bool { return bucket(unique[i]) < bucket(unique[j]) })
+	return unique
+}
+
+// HashBucket is the bucket of s in a Java HashMap or HashSet of the
+// given capacity (a power of two). Java iterates a map by bucket, and in
+// insertion order within one.
+func HashBucket(s string, capacity int) int {
+	h := uint32(StringHash(s))
+	return int((h ^ h>>16) & uint32(capacity-1))
+}
+
+// HashSetIteration is the order Java iterates a HashSet (or HashMap)
+// that the items were added to one by one, given each item's hashCode:
+// by bucket of the final table (16 buckets, doubled past 3/4 full), and in
+// insertion order within a bucket.
+func HashSetIteration[T any](items []T, hash func(T) int32) []T {
+	capacity := 16
+	for float64(len(items)) > 0.75*float64(capacity) {
+		capacity *= 2
+	}
+	out := append([]T(nil), items...)
+	bucket := func(t T) uint32 {
+		h := uint32(hash(t))
+		return (h ^ h>>16) & uint32(capacity-1)
+	}
+	sort.SliceStable(out, func(i, j int) bool { return bucket(out[i]) < bucket(out[j]) })
+	return out
 }
