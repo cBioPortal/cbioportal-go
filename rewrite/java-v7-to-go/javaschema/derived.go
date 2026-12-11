@@ -128,9 +128,12 @@ func (w *writer) derived() error {
 			}
 		}
 		from := "{g}." + d.table
-		if d.table == "sample_derived" || d.table == "gene_panel_to_gene_derived" {
+		if d.table == "sample_derived" || d.table == "gene_panel_to_gene_derived" || d.perStudy {
 			// Read unmapped: the overrides map the ids. Gene panels are
-			// shared, so only those not yet listed are added.
+			// shared, so only those not yet listed are added. A table
+			// copied per study is filtered by its study only: through the
+			// scoped subquery, go's genetic_alteration_derived view runs
+			// out of memory on a study of thousands of samples.
 			from = "`" + w.cfg.DB + "`.`" + d.table + "`"
 		}
 		q := fmt.Sprintf("INSERT INTO `%s` (`%s`) SELECT %s FROM %s t%s", d.table, strings.Join(cols, "`, `"), strings.Join(sel, ", "), from, d.join)
