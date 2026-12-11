@@ -161,7 +161,7 @@ func (w *writer) derived() error {
 			}
 			for _, pt := range types {
 				where := " WHERE t.cancer_study_identifier = '" + sqlString(id) + "' AND t.profile_type = '" + sqlString(pt) + "'"
-				if _, err := w.exec(q + where); err != nil {
+				if _, err := w.exec(q + where + partSettings); err != nil {
 					return fmt.Errorf("%s of %s, %s: %w", d.table, id, pt, err)
 				}
 			}
@@ -189,6 +189,11 @@ func (w *writer) scopeStudies() ([]string, error) {
 	}
 	return strings.Fields(text), nil
 }
+
+// partSettings read go's rows in small blocks: a row of
+// genetic_alteration_lines holds a gene's values for all of a study's
+// samples, thousands of them. The inserted blocks stay large.
+const partSettings = " SETTINGS max_block_size = 256, min_insert_block_size_rows = 1048576"
 
 // profileTypes lists a study's profile types in go's tables.
 func (w *writer) profileTypes(tables []string, study string) ([]string, error) {
