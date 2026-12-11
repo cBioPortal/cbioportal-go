@@ -653,6 +653,16 @@ func fourDecimals(col string) string {
 	return "concat(toString(intDiv(" + n + ", 10000)), '.', leftPad(toString(" + n + " % 10000), 4, '0'))"
 }
 
+// optionalText is an optional text cell as cbioportal-core's
+// getOptionalField reads it: trimmed, and NULL when empty or one of
+// MissingValues.
+func optionalText(v string) string {
+	t := "trimBoth(" + v + ")"
+	return "if(" + t + " = '' OR upper(replaceAll(replaceRegexpAll(" + t + ", '[\\\\[|\\\\]]', ''), ' ', '_')) IN " +
+		"('NOT_APPLICABLE', 'NOT_AVAILABLE', 'PENDING', 'DISCREPANCY', 'COMPLETED', 'NULL', 'MISSING', 'NA'), " +
+		"CAST(NULL AS Nullable(String)), CAST(" + t + " AS Nullable(String)))"
+}
+
 // panelSteps add the gene panels the Java database does not have yet.
 var panelSteps = []studyStep{
 	// Gene panels are shared by all studies, so every pass reads all of
@@ -740,13 +750,20 @@ var studySteps = []studyStep{
 		"nullIf({rcol resource_definition.custom_metadata d}, '') " +
 		"FROM {r}.resource_definition d INNER JOIN {g}.cancer_study c USING study_id " +
 		"ORDER BY c.internal_id, d.file_num, d.row_num LIMIT 1 BY c.internal_id, upper(d.resource_id)"},
-	{"resource", "INSERT INTO resource (internal_id, resource_id, cancer_study_id, resource_scope, patient_id, sample_id, url) " +
+	// A row's optional DISPLAY_NAME and METADATA columns are stored
+	// trimmed, NULL when missing.
+	{"resource", "INSERT INTO resource (internal_id, resource_id, cancer_study_id, resource_scope, patient_id, sample_id, url, " +
+		"display_name, metadata) " +
 		"SELECT toInt64({base seq_resource resource.internal_id} + row_number() OVER (ORDER BY c.internal_id, r.scope != 'SAMPLE', r.file_num, r.row_num)), r.resource_id, " +
-		"toInt64(c.internal_id), r.scope, r.patient_id, r.sample_id, r.url FROM (" +
+		"toInt64(c.internal_id), r.scope, r.patient_id, r.sample_id, r.url, r.display_name, r.metadata FROM (" +
 		"SELECT study_id, file_num, row_num, 'SAMPLE' AS scope, trimBoth(resource_id) AS resource_id, trimBoth(patient_id) AS patient_id, " +
-		"CAST(trimBoth(sample_id) AS Nullable(String)) AS sample_id, trimBoth(url) AS url FROM {r}.resource_sample " +
-		"UNION ALL SELECT study_id, file_num, row_num, 'PATIENT', trimBoth(resource_id), trimBoth(patient_id), NULL, trimBoth(url) FROM {r}.resource_patient " +
-		"UNION ALL SELECT study_id, file_num, row_num, 'STUDY', trimBoth(resource_id), NULL, NULL, trimBoth(url) FROM {r}.resource_study) r " +
+		"CAST(trimBoth(sample_id) AS Nullable(String)) AS sample_id, trimBoth(url) AS url, " +
+		optionalText("{rcol resource_sample.display_name s}") + " AS display_name, " + optionalText("{rcol resource_sample.metadata s}") + " AS metadata " +
+		"FROM {r}.resource_sample s " +
+		"UNION ALL SELECT study_id, file_num, row_num, 'PATIENT', trimBoth(resource_id), trimBoth(patient_id), NULL, trimBoth(url), " +
+		optionalText("{rcol resource_patient.display_name s}") + ", " + optionalText("{rcol resource_patient.metadata s}") + " FROM {r}.resource_patient s " +
+		"UNION ALL SELECT study_id, file_num, row_num, 'STUDY', trimBoth(resource_id), NULL, NULL, trimBoth(url), " +
+		optionalText("{rcol resource_study.display_name s}") + ", " + optionalText("{rcol resource_study.metadata s}") + " FROM {r}.resource_study s) r " +
 		"INNER JOIN {g}.cancer_study c USING study_id WHERE r.resource_id NOT IN ('', 'NA') AND r.url NOT IN ('', 'NA')"},
 
 	// Segments, GISTIC regions and MutSig genes. Java reads q and p values
