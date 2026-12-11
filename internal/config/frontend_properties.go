@@ -182,6 +182,7 @@ var FrontendProperties = []FrontendPropertyDef{
 	{"oql_wizard.enabled", "oql_wizard_enabled", strPtr("false")},
 	{"chat.sidebar.enabled", "chat_sidebar_enabled", strPtr("false")},
 	{"wsi.tile_server.url", "wsi_tile_server_url", nil},
+	{"wsi.image_notice", "wsi_image_notice", nil},
 }
 
 // ParseApplicationProperties reads a Java-style application.properties file.

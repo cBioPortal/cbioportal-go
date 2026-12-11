@@ -164,6 +164,19 @@ func TestWsiTileServerURL(t *testing.T) {
 	}
 }
 
+// The slide viewer's image-use notice is unset by default, which shows no
+// notice, and reaches the frontend trimmed.
+func TestWsiImageNotice(t *testing.T) {
+	cfg := FrontendConfig("/", nil, false)
+	if v, ok := cfg["wsi_image_notice"]; !ok || v != nil {
+		t.Errorf("default wsi_image_notice = %#v (present %v), want null", v, ok)
+	}
+	cfg = FrontendConfig("/", map[string]string{"wsi.image_notice": " Research use only. "}, true)
+	if v := cfg["wsi_image_notice"]; v != "Research use only." {
+		t.Errorf("wsi_image_notice = %#v, want the trimmed notice", v)
+	}
+}
+
 func TestFilePathsRelativeToPropertiesFile(t *testing.T) {
 	dir := t.TempDir()
 	for _, f := range []string{"frontend.json", "llms.txt"} {
