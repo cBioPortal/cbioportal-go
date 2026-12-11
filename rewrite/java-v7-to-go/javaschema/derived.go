@@ -12,10 +12,11 @@ var goDerived = []struct {
 	table    string
 	override map[string]string
 	join     string
-	// perStudy copies one study at a time: these tables have a row per
-	// sample and gene or entity, billions for a few large studies, more
-	// than one query can insert within its time and memory limits.
-	perStudy bool
+	// parts copies one study and profile type at a time, listing a
+	// study's profile types from these tables of go's: these tables have a
+	// row per sample and gene or entity, billions for a few large studies,
+	// more than one query can insert within its time and memory limits.
+	parts []string
 }{
 	{table: "sample_to_gene_panel_derived"},
 	{table: "gene_panel_to_gene_derived"},
@@ -34,11 +35,11 @@ var goDerived = []struct {
 		"driver_tiers_filter_annotation": cnaDriver("driver_tiers_filter_annotation"),
 	}},
 	{table: "clinical_event_data_derived"},
-	{table: "genetic_alteration_derived", perStudy: true},
+	{table: "genetic_alteration_derived", parts: []string{"genetic_alteration_lines", "genetic_alteration_cells"}},
 	// Generic assay entities have this database's ids.
 	{table: "generic_assay_data_derived", override: map[string]string{"genetic_entity_id": "e.id"},
-		join:     " INNER JOIN (SELECT id, stable_id FROM genetic_entity WHERE entity_type = 'GENERIC_ASSAY') e ON e.stable_id = t.entity_stable_id",
-		perStudy: true},
+		join:  " INNER JOIN (SELECT id, stable_id FROM genetic_entity WHERE entity_type = 'GENERIC_ASSAY') e ON e.stable_id = t.entity_stable_id",
+		parts: []string{"generic_assay_data_derived"}},
 }
 
 func cnaDriver(col string) string {
@@ -128,10 +129,10 @@ func (w *writer) derived() error {
 			}
 		}
 		from := "{g}." + d.table
-		if d.table == "sample_derived" || d.table == "gene_panel_to_gene_derived" || d.perStudy {
+		if d.table == "sample_derived" || d.table == "gene_panel_to_gene_derived" || d.parts != nil {
 			// Read unmapped: the overrides map the ids. Gene panels are
 			// shared, so only those not yet listed are added. A table
-			// copied per study is filtered by its study only: through the
+			// copied in parts is filtered by its study and profile type only: through the
 			// scoped subquery, go's genetic_alteration_derived view runs
 			// out of memory on a study of thousands of samples.
 			from = "`" + w.cfg.DB + "`.`" + d.table + "`"
@@ -143,7 +144,7 @@ func (w *writer) derived() error {
 		case "gene_panel_to_gene_derived":
 			q += " WHERE t.gene_panel_id NOT IN (SELECT gene_panel_id FROM gene_panel_to_gene_derived)"
 		}
-		if !d.perStudy {
+		if d.parts == nil {
 			if _, err := w.exec(q); err != nil {
 				return fmt.Errorf("%s: %w", d.table, err)
 			}
@@ -154,8 +155,15 @@ func (w *writer) derived() error {
 			return err
 		}
 		for _, id := range studies {
-			if _, err := w.exec(q + " WHERE t.cancer_study_identifier = '" + sqlString(id) + "'"); err != nil {
+			types, err := w.profileTypes(d.parts, id)
+			if err != nil {
 				return fmt.Errorf("%s of %s: %w", d.table, id, err)
+			}
+			for _, pt := range types {
+				where := " WHERE t.cancer_study_identifier = '" + sqlString(id) + "' AND t.profile_type = '" + sqlString(pt) + "'"
+				if _, err := w.exec(q + where); err != nil {
+					return fmt.Errorf("%s of %s, %s: %w", d.table, id, pt, err)
+				}
 			}
 		}
 	}
@@ -180,6 +188,25 @@ func (w *writer) scopeStudies() ([]string, error) {
 		return nil, err
 	}
 	return strings.Fields(text), nil
+}
+
+// profileTypes lists a study's profile types in go's tables.
+func (w *writer) profileTypes(tables []string, study string) ([]string, error) {
+	sel := make([]string, len(tables))
+	for i, t := range tables {
+		sel[i] = fmt.Sprintf("SELECT profile_type FROM `%s`.`%s` WHERE cancer_study_identifier = '%s'", w.cfg.DB, t, sqlString(study))
+	}
+	text, err := w.j.Execute("SELECT DISTINCT profile_type FROM (" + strings.Join(sel, " UNION ALL ") + ") ORDER BY profile_type FORMAT TabSeparatedRaw")
+	if err != nil {
+		return nil, err
+	}
+	var types []string
+	for _, line := range strings.Split(text, "\n") {
+		if line != "" {
+			types = append(types, line)
+		}
+	}
+	return types, nil
 }
 
 func (w *writer) columns(db, table string) ([]string, error) {
