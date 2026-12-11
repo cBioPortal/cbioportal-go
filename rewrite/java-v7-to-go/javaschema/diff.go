@@ -220,8 +220,8 @@ func diffTable(c *ch.Client, can canonical, a, b string, examples int) TableDiff
 	d := TableDiff{Table: can.table}
 	qa, qb := canonicalSQL(can, a), canonicalSQL(can, b)
 	// Each distinct row with how many more times A has it than B.
-	balance := fmt.Sprintf("SELECT h, sum(n) AS n FROM (SELECT cityHash64(*) AS h, toInt64(1) AS n FROM (%s) "+
-		"UNION ALL SELECT cityHash64(*) AS h, toInt64(-1) AS n FROM (%s)) GROUP BY h HAVING n != 0", qa, qb)
+	balance := fmt.Sprintf("SELECT h, sum(n) AS n FROM (SELECT cityHash64(tuple(*)) AS h, toInt64(1) AS n FROM (%s) "+
+		"UNION ALL SELECT cityHash64(tuple(*)) AS h, toInt64(-1) AS n FROM (%s)) GROUP BY h HAVING n != 0", qa, qb)
 	text, err := c.Execute(fmt.Sprintf("SELECT (SELECT count() FROM (%s)), (SELECT count() FROM (%s)), "+
 		"sumIf(n, n > 0), -sumIf(n, n < 0) FROM (%s) FORMAT TabSeparated", qa, qb, balance))
 	if err != nil {
@@ -240,7 +240,7 @@ func diffTable(c *ch.Client, can canonical, a, b string, examples int) TableDiff
 }
 
 func exampleRows(c *ch.Client, q, balance, side string, limit int) []string {
-	text, err := c.Execute(fmt.Sprintf("SELECT * FROM (%s) WHERE cityHash64(*) IN (SELECT h FROM (%s) WHERE %s) "+
+	text, err := c.Execute(fmt.Sprintf("SELECT * FROM (%s) WHERE cityHash64(tuple(*)) IN (SELECT h FROM (%s) WHERE %s) "+
 		"ORDER BY ALL LIMIT %d FORMAT TabSeparated", q, balance, side, limit))
 	if err != nil {
 		return []string{"(error: " + err.Error() + ")"}
