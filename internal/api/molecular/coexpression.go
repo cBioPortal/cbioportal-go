@@ -364,8 +364,8 @@ func (s Server) coExpressionByProfileRow(metaA, metaB core.ProfileMeta, profileA
 			"arrayFilter((r, x) -> isNotNull(x), tupleElement(q, 2), gv) AS refValues "+
 			"FROM ("+rowsSQL+"))) WHERE numSamples > 0) t "+
 			"INNER JOIN (SELECT genetic_entity_id, entrez_gene_id FROM cbioportal_ref.gene) g ON g.genetic_entity_id = t.genetic_entity_id "+
-			fmt.Sprintf("WHERE g.entrez_gene_id != {entrez:Int64} AND ((validNumeric AND isFinite(c) AND abs(c) >= %v) OR (NOT validNumeric)) "+
-				"ORDER BY entrezGeneId SETTINGS max_block_size = 128", threshold),
+			fmt.Sprintf("WHERE g.entrez_gene_id != {entrez:Int64} AND ((validNumeric AND isFinite(c) AND %s) OR (NOT validNumeric)) "+
+				"ORDER BY entrezGeneId SETTINGS max_block_size = 128", thresholdPass("c", threshold)),
 		ch.Params{"ref": ref, "width": width, "pid": profileIDs[profileB], "entrez": entrez})
 	if err != nil {
 		return nil, false, err
@@ -398,6 +398,20 @@ func spearmanSQL(rows, keep string, threshold float64) string {
 			"SELECT entity, any(hugo) AS hugo, toInt64(count()) AS n, groupArray(x) AS xs, groupArray(y) AS ys "+
 			"FROM (%s) GROUP BY entity "+
 			"HAVING n > 2 AND %s AND arrayMin(xs) != arrayMax(xs) AND arrayMin(ys) != arrayMax(ys)) "+
-			"WHERE abs(sc) >= %g",
-		rows, keep, threshold)
+			"WHERE %s",
+		rows, keep, thresholdPass("sc", threshold))
+}
+
+// thresholdPass is the SQL condition |expr| >= threshold. A request can send
+// any float the parser accepts, so a NaN or infinite threshold is written as
+// the constant it behaves as (no value reaches NaN or +Inf; every value
+// reaches -Inf) instead of as text ClickHouse cannot read.
+func thresholdPass(expr string, threshold float64) string {
+	switch {
+	case math.IsNaN(threshold) || math.IsInf(threshold, 1):
+		return "0"
+	case math.IsInf(threshold, -1):
+		return "1"
+	}
+	return fmt.Sprintf("abs(%s) >= %g", expr, threshold)
 }

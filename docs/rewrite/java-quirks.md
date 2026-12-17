@@ -22,17 +22,17 @@ them, go answers as Java does.
 Every fix and every added parameter is listed here, most with a test that
 keeps it working.
 
-**Summary.** The page has 152 entries:
+**Summary.** The page has 158 entries:
 
 | What go does | Entries | Meaning |
 |---|---|---|
-| Copied | 85 | go does the same thing as Java, on purpose. |
-| Fixed in go | 55 | Java gives an error or wrong data, or ignores a paging or sorting parameter, and go gives the right answer. |
+| Copied | 86 | go does the same thing as Java, on purpose. |
+| Fixed in go | 60 | Java gives an error or wrong data, or ignores a paging or sorting parameter, and go gives the right answer. |
 | Added in go | 1 | go accepts a parameter that Java's endpoint does not have, so Java ignores it. Without the parameter, go answers as Java does. |
 | Can't match | 10 | Java gives a random or changing answer, so go cannot give the same one. |
 | Does not apply | 1 | The quirk has no counterpart in go. |
 
-A test checks 83 of the 85 copied entries. The two without a test are the
+A test checks 84 of the 86 copied entries. The two without a test are the
 mutation's genome build, which comes from production's data, and the
 marker a failed study export writes, which would need an export that fails.
 
@@ -85,7 +85,7 @@ A few more terms used below:
 
 ## What go fixes
 
-This table collects all 54 fixes in one place (the two trailing-slash
+This table collects all 59 fixes in one place (the two trailing-slash
 entries share a row). It shows what a client gets
 from go that it would not get from Java. Most fixes are in the API. The
 last four are in the importer: go keeps data that Java throws away or
@@ -143,6 +143,11 @@ refuses, or stores less where Java stores empty rows.
 | `clinical-data-counts` and `clinical-data-bin-counts` that ask only for attributes none of the selected studies has | Java fails with a 500 ("SQL exception"). | go answers with an empty list. |
 | Clinical data enrichments (`/api/not-ready-yet/clinical-data-enrichments/fetch`) for a categorical attribute that some of the groups' studies store per patient and others per sample | Java matches every value to its patient and then to each of the patient's samples in the group, so a sample's value counts once for every sample its patient has there. A patient with two samples counts twice, which inflates the score and the p-value. | go counts each sample's value once, as Java's older `/api/clinical-data-enrichments/fetch` does. |
 | `mutation-data-counts` with `projection=DETAILED` and `includeSampleIds=true` and a study view filter | Java builds the "Not Profiled" item from every sample of the studies, also samples the filter left out, so the count can be far too high. | go counts only the filtered samples, as `projection=SUMMARY` does. |
+| A request body over 64 MB once decompressed | Java reads it all, so a small compressed body can use up its memory. | go answers 413 ("Request body too large"). |
+| `clinical-data-density-plot/fetch` with a bin count over 1000, `clinical-data-violin-plots/fetch` with `numCurvePoints` over 10000 | Java sizes its arrays from the parameter without a limit. | go answers 400 ("... must be at most ..."). |
+| Study view bins that would need more than 100000 bins (a tiny `binSize`, a very wide range), and numbers with an exponent beyond 10000 | Java builds every bin, or accepts the number and does the arithmetic. | go answers 400 ("Too many bins") or treats the value as not a number. |
+| A page number so large that `pageSize * pageNumber` does not fit in an integer | Java computes a wrapped (negative) offset or fails. | go answers an empty page. |
+| `/proxy/oncokb` and `/proxy/dev/oncokb` with a path holding `..`, `?` or `#` | Java appends the path to the proxied address as it is, so a request can reach other paths on that host with the portal's token. | go answers 400. |
 | Import: `clinical_data_derived` | Java stores a row for every attribute and case, even empty ones. | go stores only real values. The API answers the same. |
 | Import: timeline rows | Java drops rows for patients not in the study, and rows with more fields than the header. | go keeps them. |
 | Import: a study with `add_global_case_list: true` and a case list of its own named `<study>_all` | The import stops, because the stable id is already taken. | go keeps the study's own list and adds no second copy. |
@@ -203,6 +208,11 @@ asks every crawler to stay away and the sitemaps answer 404, whatever
 | The API descriptions answer 406 ("not acceptable") when the request's `Accept` header rules out their format. For example, `Accept: application/json` on `/api/v3/api-docs.yaml` gets a 406. With no `Accept` header, or with `*/*`, they answer normally. | Spring content negotiation (springdoc's endpoints declare what they produce) | Copied. | TestOpenAPIDocsAccept |
 | Every answer carries Spring Security's default headers, including `Cache-Control: no-store`, so browsers cache nothing, not even images or the frontend's code. | Spring Security defaults | Copied, except that go lets browsers cache the frontend's code files, which are several MB. | TestSecurityHeaders, TestContractSecurityHeaders |
 | Java's request log records status 200 for a request that ends in a 500. It reads the status before the error page is written. | RequestLoggingFilter | Does not apply. go's access log records the real status. Lists of requests built from production's log may contain Java 500s marked as 200. | paritydiff `status` outcome |
+| A request body over 64 MB after decompression, including a small gzip body that expands past it, answers 413 with `{"message":"Request body too large"}`. | RequestBodyGZipFilter inflates without a limit | Fixed in go. | TestLimitBodyGzipBomb, TestLimitBodyThroughBodyErrors, TestOncokbProxyBodyLimit |
+| Density plot `xAxisBinCount` / `yAxisBinCount` over 1000 and violin `numCurvePoints` over 10000 answer 400 (`xAxisBinCount must be at most 1000`). | StudyViewController, ViolinPlotServiceImpl allocate from the parameter | Fixed in go. | TestPlotResolutionCaps |
+| Study view bin requests that need more than 100000 bins answer 400 (`Too many bins: ...`). A number whose exponent is beyond 10000 in either direction is read as not a number, so a bin boundary or clinical value like `1e999999999` cannot make go multiply by a huge power of ten. | DataBinner, BigDecimal | Fixed in go. | TestBinCountLimit, TestParseDecimalRejectsHugeScale, TestCmpDecidesByMagnitudeWithoutAlignment, TestScientificBinsTerminateOnUnderflow |
+| A `pageNumber` or `pageSize` beyond the 32-bit range answers an empty page (or the whole list for a huge size), never a negative offset. Also for the clinical data table and the sitemap `page`. | PageableUtil offset arithmetic | Fixed in go. | TestPageOffset, TestPageListHugePageNumber |
+| The OncoKB proxy paths (`/proxy/oncokb/...` after decoding, `/proxy/dev/oncokb/...`) answer 400 when the path has a `.` or `..` segment, a `?`, `#`, backslash, control character, or an encoded dot, slash or backslash. | ProxyController | Fixed in go. | TestSafeProxyPath, TestOncokbProxyRejectsPathEscapes |
 | A POST with `Content-Encoding: gzip` whose body is not gzip fails with Spring's 500, because the filter's `GZIPInputStream` throws. | RequestBodyGZipFilter, GzippedInputStreamRequestWrapper | Copied. go answers the same 500. It inflates a real gzip body whatever `enable_request_body_gzip_compression` says, where Java answers 500 for any gzip body when that property is off. | TestContractGzipBodyNotGzip |
 
 ## Studies
@@ -264,6 +274,7 @@ asks every crawler to stay away and the sitemaps answer 404, whatever
 
 | Behaviour | Java source | go | Pinned |
 |---|---|---|---|
+| `POST /api/molecular-profiles/{id}/mrna-percentile/fetch` with an empty list (`[]`) or no body answers 400 (`entrezGeneIds size must be between 1 and 10000000`); it never means every gene. | MrnaPercentileController (`@Size(min = 1, max = MAX_PAGE_SIZE)`) | Copied. | TestMrnaPercentileRejectsEmptyGeneList |
 | `GET /api/molecular-profiles/{id}/discrete-copy-number` has no gene parameter. An `entrezGeneId` in the address is ignored, and Java answers with the calls of every gene, which for `discreteCopyNumberEventType=ALL` can be gigabytes. | DiscreteCopyNumberController | Added in go. go reads `entrezGeneId` (one Entrez Gene ID, checked like Java's Integer parameters) and answers with that gene's calls, the same as the POST `/fetch` naming it. Without it, go answers with every gene's calls. | TestContractDiscreteCopyNumberGetGeneParam, TestAddedParamsWired, known.go |
 | `variant-counts/fetch` can list several rows for one gene and keyword, with different counts. Java reads `mutation_count_by_keyword`, where the importer adds a profile's counts each time it computes them and does not remove the earlier ones. On the public portal this affects `difg_glass_2019` and `pog570_bcgsc_2020`. | VariantCountMapper; cbioportal-core DaoMutation.calculateMutationCountByKeyword | Fixed in go. go counts the profile's mutations and gives one row, the same as Java's newest one. | known.go |
 | Generic assay data fails with a 500 for `projection=ID`. | GenericAssayDataController; fixtures | Fixed in go. go answers with the data. | TestGenericAssayDataProjectionID |

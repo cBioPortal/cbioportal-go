@@ -80,6 +80,7 @@ func linearInitDataBins(areAllIntegers bool, minV, maxV Decimal, lowerOutlier, u
 	var bins []*dataBin
 	for d := start; d.Cmp(end) != 1; {
 		newEnd := d.add(interval)
+		checkBinCount(len(bins))
 		bins = append(bins, &dataBin{start: decPtr(d), end: decPtr(newEnd)})
 		d = newEnd
 	}
@@ -120,6 +121,7 @@ func logScaleDataBins(boxRange *interval, values []Decimal, lowerOutlier, upperO
 	half := MustParseDecimal("0.5")
 	upper := boxRange.upperEndpoint()
 	for exponent := start; ; exponent = exponent.add(half) {
+		checkBinCount(len(intervals))
 		value := calcIntervalValue(exponent)
 		if (lowerOutlier == nil || value.Cmp(*lowerOutlier) == 1) &&
 			(upperOutlier == nil || value.Cmp(*upperOutlier) != 1) {
@@ -199,8 +201,13 @@ func scientificSmallDataBins(sorted, withoutOutliers []Decimal, lowerOutlier, up
 		}
 	default:
 		interval := DecimalFromFloat64(2 * javaPow10(exponentBoxRange.lowerEndpoint().Float64()))
+		if interval.sign() <= 0 {
+			// The power of ten underflows to zero, so the edges never advance.
+			panic(BinLimitError("bin edges do not advance"))
+		}
 		limit := javaPow10(exponentBoxRange.upperEndpoint().Float64() + 1)
 		for d := DecimalFromFloat64(javaPow10(float64(exponentBoxRange.lowerEndpoint().intValue()))); d.Float64() <= limit; d = d.add(interval) {
+			checkBinCount(len(intervals))
 			intervals = append(intervals, d)
 		}
 	}

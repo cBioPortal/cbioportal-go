@@ -8,6 +8,7 @@ import (
 	"bytes"
 	"compress/gzip"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"html"
 	"io"
@@ -24,6 +25,7 @@ import (
 
 	"github.com/cbioportal/cbioportal-go/internal/api/sessionstore"
 	ch "github.com/cbioportal/cbioportal-go/internal/clickhouse"
+	"github.com/cbioportal/cbioportal-go/internal/databin"
 )
 
 // State is what the handlers serve from: the ClickHouse client, the portal
@@ -253,6 +255,11 @@ func Fail(w http.ResponseWriter, r *http.Request, err error) {
 	if limit := ch.LimitExceeded(err); limit != "" {
 		slog.Warn("query limit", slog.String("method", r.Method), slog.String("path", r.URL.Path), slog.Any("error", err))
 		WriteError(w, http.StatusBadRequest, MsgQueryLimit(limit))
+		return
+	}
+	var tooManyBins databin.BinLimitError
+	if errors.As(err, &tooManyBins) {
+		WriteError(w, http.StatusBadRequest, "Too many bins: "+string(tooManyBins))
 		return
 	}
 	LogServerError(r, "internal server error", err)

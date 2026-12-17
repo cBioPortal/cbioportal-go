@@ -73,5 +73,5 @@ func NewRouter(s *State) http.Handler {
 	if s.auth != nil {
 		h = s.auth.Wrap(s.State, h)
 	}
-	return s.Observe(core.JavaFirewall(core.SecurityHeaders(core.CORS(core.GzipResponse(core.GunzipBody(s.TrailingSlash(h)))))))
+	return s.Observe(core.JavaFirewall(core.SecurityHeaders(core.CORS(core.GzipResponse(core.GunzipBody(core.LimitBody(s.TrailingSlash(h))))))))
 }

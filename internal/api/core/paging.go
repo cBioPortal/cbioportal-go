@@ -177,7 +177,7 @@ func PageList(next http.Handler) http.Handler {
 
 		pg := page{SortBy: sortBy, Desc: strings.EqualFold(q.Get("direction"), "DESC"), Size: -1}
 		if sizeErr == nil && size >= 0 {
-			pg.Start, pg.Size = max(number, 0)*size, size
+			pg.Start, pg.Size = PageOffset(number, size), min(size, math.MaxInt32)
 		}
 		if a := addedPagingOf(endpoint); a != nil {
 			if pg.SortBy == "" {
@@ -201,6 +201,14 @@ func PageList(next http.Handler) http.Handler {
 		next.ServeHTTP(cw, r2.WithContext(context.WithValue(r2.Context(), sqlPageKey{}, sp)))
 		cw.finish()
 	})
+}
+
+// PageOffset is the index of the first item of page number (counted from 0)
+// of size items. Page numbers and sizes past the int32 range, which no list
+// reaches, are clamped so the product cannot overflow into a negative offset;
+// such a page is empty.
+func PageOffset(number, size int) int {
+	return max(min(number, math.MaxInt32), 0) * max(min(size, math.MaxInt32), 0)
 }
 
 // SQLPage is the sorted page PageList asks a handler for; claimed when the

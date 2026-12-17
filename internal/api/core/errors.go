@@ -85,6 +85,55 @@ func WriteError(w http.ResponseWriter, status int, msg string) {
 // InvolvedCancerStudyExtractorInterceptor where that reads the body.
 type badBody struct{ status int }
 
+// MsgBodyTooLarge is the answer to a request body over MaxBodyBytes.
+const MsgBodyTooLarge = "Request body too large"
+
+// MaxBodyBytes is the most a request body may hold once decompressed. The
+// largest real bodies are sample lists of the biggest studies (a few hundred
+// thousand samples, some tens of MB).
+const MaxBodyBytes = 64 << 20
+
+// LimitBody caps the decoded request body at MaxBodyBytes. A body whose
+// declared length is over the cap is refused at once; any other body is
+// refused with 413 when a handler reads past the cap (ReadAllBody panics with
+// the answer, recovered here). It sits inside GunzipBody so the cap counts
+// decompressed bytes.
+func LimitBody(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.ContentLength > MaxBodyBytes {
+			WriteError(w, http.StatusRequestEntityTooLarge, MsgBodyTooLarge)
+			return
+		}
+		if r.Body != nil && r.Body != http.NoBody {
+			r.Body = http.MaxBytesReader(w, r.Body, MaxBodyBytes)
+		}
+		defer func() {
+			if v := recover(); v != nil {
+				if bad, ok := v.(badBody); ok && bad.status == http.StatusRequestEntityTooLarge {
+					WriteError(w, bad.status, MsgBodyTooLarge)
+					return
+				}
+				panic(v)
+			}
+		}()
+		next.ServeHTTP(w, r)
+	})
+}
+
+// ReadAllBody reads the whole request body. A body over MaxBodyBytes aborts
+// the request with 413; other read errors are returned.
+func ReadAllBody(r *http.Request) ([]byte, error) {
+	if r.Body == nil {
+		return nil, nil
+	}
+	raw, err := io.ReadAll(r.Body)
+	var tooLarge *http.MaxBytesError
+	if errors.As(err, &tooLarge) {
+		panic(badBody{status: http.StatusRequestEntityTooLarge})
+	}
+	return raw, err
+}
+
 // ReadBody decodes the JSON request body into v (when non-nil) and drains it:
 // an unread large body makes Go close the keep-alive connection, which the
 // browser reports as a failed request. Syntax errors and a top-level or
@@ -98,7 +147,7 @@ func ReadBody(r *http.Request, v any) {
 		io.Copy(io.Discard, r.Body)
 		return
 	}
-	raw, err := io.ReadAll(r.Body)
+	raw, err := ReadAllBody(r)
 	if err != nil {
 		return
 	}
@@ -193,6 +242,10 @@ func BodyErrors(next http.Handler) http.Handler {
 				bad, ok := v.(badBody)
 				if !ok {
 					panic(v)
+				}
+				if bad.status == http.StatusRequestEntityTooLarge {
+					WriteError(w, bad.status, MsgBodyTooLarge)
+					return
 				}
 				if bad.status == http.StatusOK || (bad.status == 0 && interceptedBodyPath(r.URL.Path)) {
 					w.WriteHeader(http.StatusOK)

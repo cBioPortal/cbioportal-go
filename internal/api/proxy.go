@@ -63,7 +63,7 @@ func (s *State) oncokbProxy(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "Fair Usage Agreement is missing", http.StatusBadRequest)
 		return
 	}
-	raw, _ := io.ReadAll(r.Body)
+	raw, _ := core.ReadAllBody(r)
 	var body []byte
 	if len(raw) > 0 {
 		body = decodeB64Bytes(raw)
@@ -74,6 +74,10 @@ func (s *State) oncokbProxy(w http.ResponseWriter, r *http.Request) {
 		for _, v := range vs {
 			query.Add(decodeB64(k), decodeB64(v))
 		}
+	}
+	if !safeProxyPath(path) {
+		http.Error(w, "Invalid proxy path", http.StatusBadRequest)
+		return
 	}
 	resp, err := oncokbExchange(r, s.oncokbBaseURL(), path, query.Encode(), body, config.OncoKBToken(config.EffectiveProperties(s.Props, s.PropsReplaceDefaults)))
 	if err != nil {
@@ -100,12 +104,17 @@ func (s *State) oncokbProxy(w http.ResponseWriter, r *http.Request) {
 
 // oncokbDevProxy forwards plain (unencoded) requests with the caller's token.
 func (s *State) oncokbDevProxy(w http.ResponseWriter, r *http.Request) {
-	body, _ := io.ReadAll(r.Body)
+	body, _ := core.ReadAllBody(r)
 	token := r.Header.Get("X-Proxy-User-Agreement")
 	if token == "" {
 		token = "NA"
 	}
-	resp, err := oncokbExchange(r, s.oncokbBaseURL(), strings.TrimPrefix(r.URL.Path, "/proxy/dev/oncokb"), r.URL.RawQuery, body, token)
+	path := strings.TrimPrefix(r.URL.Path, "/proxy/dev/oncokb")
+	if !safeProxyPath(path) {
+		http.Error(w, "Invalid proxy path", http.StatusBadRequest)
+		return
+	}
+	resp, err := oncokbExchange(r, s.oncokbBaseURL(), path, r.URL.RawQuery, body, token)
 	if err != nil {
 		core.Fail(w, r, err)
 		return
@@ -117,6 +126,30 @@ func (s *State) oncokbDevProxy(w http.ResponseWriter, r *http.Request) {
 		core.LogServerError(r, "proxied response aborted", err)
 		panic(http.ErrAbortHandler)
 	}
+}
+
+// safeProxyPath reports whether a path stays on the proxied API's own paths:
+// no query or fragment, no backslash or control character, no encoded dot or
+// slash, and no "." or ".." segment that could climb out of the API prefix.
+func safeProxyPath(path string) bool {
+	if strings.ContainsAny(path, "?#\\") {
+		return false
+	}
+	for _, c := range path {
+		if c < 0x20 || c == 0x7f {
+			return false
+		}
+	}
+	lower := strings.ToLower(path)
+	if strings.Contains(lower, "%2e") || strings.Contains(lower, "%2f") || strings.Contains(lower, "%5c") {
+		return false
+	}
+	for _, seg := range strings.Split(path, "/") {
+		if seg == "." || seg == ".." {
+			return false
+		}
+	}
+	return true
 }
 
 // oncokbClient has no overall timeout, like the RestTemplate of Java's

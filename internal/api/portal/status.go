@@ -252,7 +252,7 @@ func (s Server) sitemapStudy(w http.ResponseWriter, r *http.Request) {
 	p := ch.Params{}
 	patients, err := ch.QueryP[row](s.CH, fmt.Sprintf(
 		"SELECT patient_id AS patientId FROM %s ORDER BY patient_id LIMIT %d OFFSET %d",
-		core.ByStudy(id).From(core.ParamsBinder(p), core.TPatient), patientsPerSitemap, page*patientsPerSitemap), p)
+		core.ByStudy(id).From(core.ParamsBinder(p), core.TPatient), patientsPerSitemap, core.PageOffset(page, patientsPerSitemap)), p)
 	if err != nil {
 		core.Fail(w, r, err)
 		return

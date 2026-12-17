@@ -187,7 +187,7 @@ func BufferedBody(r *http.Request) []byte {
 	if r.Body == nil {
 		return nil
 	}
-	b, _ := io.ReadAll(r.Body)
+	b, _ := ReadAllBody(r)
 	r.Body.Close()
 	r.Body = io.NopCloser(bytes.NewReader(b))
 	return b

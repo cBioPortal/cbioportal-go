@@ -135,6 +135,23 @@ func queryIntDefault(r *http.Request, name string, def int) int {
 	return def
 }
 
+// Largest plot resolutions go answers. Java sizes its arrays from these
+// parameters without a cap, so a huge value exhausts its memory; go answers
+// 400 above the cap. The frontend asks for 50 bins and 100 curve points.
+const (
+	maxDensityBinsPerAxis = 1000
+	maxViolinCurvePoints  = 10000
+)
+
+// capParam answers 400 and returns false when n is over max.
+func capParam(w http.ResponseWriter, name string, n, max int) bool {
+	if n > max {
+		core.WriteError(w, http.StatusBadRequest, fmt.Sprintf("%s must be at most %d", name, max))
+		return false
+	}
+	return true
+}
+
 func (s Server) clinicalDataDensityPlotFetch(w http.ResponseWriter, r *http.Request) {
 	var f studyViewFilter
 	core.ReadBody(r, &f)
@@ -143,6 +160,9 @@ func (s Server) clinicalDataDensityPlotFetch(w http.ResponseWriter, r *http.Requ
 	yAttr := r.URL.Query().Get("yAxisAttributeId")
 	xBins := queryIntDefault(r, "xAxisBinCount", 50)
 	yBins := queryIntDefault(r, "yAxisBinCount", 50)
+	if !capParam(w, "xAxisBinCount", xBins, maxDensityBinsPerAxis) || !capParam(w, "yAxisBinCount", yBins, maxDensityBinsPerAxis) {
+		return
+	}
 
 	result := DensityPlotData{Bins: []DensityPlotBin{}}
 
@@ -288,6 +308,9 @@ func (s Server) clinicalDataViolinPlotsFetch(w http.ResponseWriter, r *http.Requ
 	numAttr := r.URL.Query().Get("numericalAttributeId")
 	catAttr := r.URL.Query().Get("categoricalAttributeId")
 	numCurvePoints := queryIntDefault(r, "numCurvePoints", 100)
+	if !capParam(w, "numCurvePoints", numCurvePoints, maxViolinCurvePoints) {
+		return
+	}
 	sigmaMultiplier := 1.0
 	if v, ok := queryFloat(r, "sigmaMultiplier"); ok {
 		sigmaMultiplier = v

@@ -136,6 +136,25 @@ type javaError string
 
 func (e javaError) Error() string { return "databin: " + string(e) }
 
+// MaxBins is the most bins one attribute may get. A tiny bin size over a wide
+// range would otherwise ask for billions; the frontend's automatic bins are
+// about 20 and custom or generated bins stay far below this.
+const MaxBins = 100000
+
+// BinLimitError is returned by Calculate when the request needs more than
+// MaxBins bins, or bin edges that never advance.
+type BinLimitError string
+
+func (e BinLimitError) Error() string { return "databin: " + string(e) }
+
+// checkBinCount stops the binning, as a panic Calculate recovers, once n
+// bins are over the limit.
+func checkBinCount(n int) {
+	if n > MaxBins {
+		panic(BinLimitError(fmt.Sprintf("more than %d bins requested", MaxBins)))
+	}
+}
+
 // Calculate computes the bins for one attribute; see the package
 // documentation for the meaning of unfiltered and filtered. attrID is copied
 // into every Bin. For clinical attributes it also drives the age-specific
@@ -147,6 +166,10 @@ func Calculate(attrID string, unfiltered, filtered []Value, opts Options) (bins 
 			bins = nil
 			if je, ok := r.(javaError); ok {
 				err = je
+				return
+			}
+			if be, ok := r.(BinLimitError); ok {
+				err = be
 				return
 			}
 			err = fmt.Errorf("databin: %v", r)

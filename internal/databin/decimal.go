@@ -85,6 +85,17 @@ func MustParseDecimal(s string) Decimal {
 	return d
 }
 
+// maxParsedScale bounds the scale of a parsed number, in either direction.
+// Java accepts scales up to 2^31, but aligning two numbers' scales multiplies
+// by a power of ten of the difference, so a huge exponent in a request value
+// would allocate gigabytes. Doubles need at most about 330, so the bound is
+// far above any real value.
+const maxParsedScale = 10000
+
+// alignLimit is the scale difference above which Cmp decides by magnitude
+// before it would multiply by a power of ten.
+const alignLimit = 64
+
 func parseJavaBigDecimal(s string) (Decimal, bool) {
 	i := 0
 	n := len(s)
@@ -153,7 +164,7 @@ func parseJavaBigDecimal(s string) (Decimal, bool) {
 		exp = e
 	}
 	scale := int64(fracDigits) - exp
-	if scale > math.MaxInt32 || scale < math.MinInt32 {
+	if scale > maxParsedScale || scale < -maxParsedScale {
 		return Decimal{}, false
 	}
 	u, ok := new(big.Int).SetString(digits.String(), 10)
@@ -330,8 +341,25 @@ func (d Decimal) Cmp(o Decimal) int {
 			return r
 		}
 	}
+	if diff := int64(d.scale) - int64(o.scale); diff > alignLimit || diff < -alignLimit {
+		// The adjusted exponents (the power of ten of each leading digit)
+		// tell the numbers apart without a huge multiplication.
+		ea, eb := d.adjustedExponent(), o.adjustedExponent()
+		if ea != eb {
+			if (ea < eb) == (sa > 0) {
+				return -1
+			}
+			return 1
+		}
+	}
 	x, y := alignScales(d, o)
 	return x.Cmp(y)
+}
+
+// adjustedExponent is the power of ten of the leading digit of a nonzero
+// value: precision - 1 - scale.
+func (d Decimal) adjustedExponent() int64 {
+	return int64(d.precision()) - 1 - int64(d.scale)
 }
 
 func cmpInt64Scaled(a int64, sa int32, b int64, sb int32) (int, bool) {

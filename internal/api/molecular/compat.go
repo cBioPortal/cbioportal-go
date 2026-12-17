@@ -36,6 +36,12 @@ type MrnaPercentile struct {
 func (s Server) mrnaPercentileFetch(w http.ResponseWriter, r *http.Request) {
 	var entrez []int64
 	core.ReadBody(r, &entrez)
+	// Java: @Size(min = 1, max = PagingConstants.MAX_PAGE_SIZE) on the body,
+	// so an empty list never means every gene.
+	if len(entrez) == 0 || len(entrez) > 10000000 {
+		core.WriteError(w, http.StatusBadRequest, core.MsgListSize("entrezGeneIds"))
+		return
+	}
 	sampleID := r.URL.Query().Get("sampleId")
 	out := []MrnaPercentile{}
 	data, err := s.molecularData(r.PathValue("id"), molecularDataFilter{EntrezGeneIDs: entrez})

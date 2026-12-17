@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"io"
 	"log"
 	"net/http"
 	"net/http/httptest"
@@ -84,7 +83,7 @@ func sessionUser(r *http.Request) (string, bool) {
 
 // readObject reads the request body as a JSON object.
 func readObject(r *http.Request) (map[string]any, error) {
-	raw, err := io.ReadAll(r.Body)
+	raw, err := core.ReadAllBody(r)
 	if err != nil {
 		return nil, err
 	}
@@ -634,7 +633,7 @@ func (s Server) applyPublishMetadata(w http.ResponseWriter, r *http.Request, dat
 }
 
 func (s Server) publishVirtualStudy(w http.ResponseWriter, r *http.Request) {
-	raw, _ := io.ReadAll(r.Body)
+	raw, _ := core.ReadAllBody(r)
 	if !s.checkPublisherKey(w, r) {
 		return
 	}

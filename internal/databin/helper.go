@@ -564,6 +564,7 @@ func generateBins(sorted []Decimal, binSize, anchorValue *Decimal) []Decimal {
 	}
 	lowerBound := minValue.add(remainderL)
 	for lowerBound.Cmp(maxValue) < 0 {
+		checkBinCount(len(bins))
 		bins = append(bins, lowerBound)
 		lowerBound = lowerBound.add(*binSize)
 	}

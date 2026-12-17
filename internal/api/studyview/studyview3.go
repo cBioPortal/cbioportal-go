@@ -455,7 +455,7 @@ func (s Server) clinicalDataTableFetch(w http.ResponseWriter, r *http.Request) {
 	}
 
 	// Build the ordered + paged sample page, pushing sort/limit into ClickHouse.
-	offset := pageNumber * pageSize
+	offset := core.PageOffset(pageNumber, pageSize)
 	var pageSQL string
 	switch sortBy {
 	case "", "sampleId":
