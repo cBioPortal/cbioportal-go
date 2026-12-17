@@ -3,6 +3,7 @@ package ingest
 import (
 	"fmt"
 	"os"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -433,7 +434,7 @@ func ingestClinicalMeta(c *ch.Client, s *parser.Study) error {
 		switch f.StageSlug {
 		case "clinical_patient":
 			patientDefault = true
-		case "clinical_sample", "clinical_mixed":
+		case "clinical_sample":
 			patientDefault = false
 		default:
 			continue
@@ -441,6 +442,11 @@ func ingestClinicalMeta(c *ch.Client, s *parser.Study) error {
 		attrs, err := parser.ParseAttributeMeta(f.DataPath, patientDefault)
 		if err != nil {
 			return err
+		}
+		if f.ClinicalLevel != "" {
+			attrs = slices.DeleteFunc(attrs, func(a parser.ClinicalAttrMeta) bool {
+				return a.PatientAttribute != (f.ClinicalLevel == "PATIENT")
+			})
 		}
 		if len(attrs) == 0 {
 			continue

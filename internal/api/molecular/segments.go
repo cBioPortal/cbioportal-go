@@ -239,6 +239,9 @@ func writeSegments(w io.Writer, rb *ch.RowBinaryReader) error {
 			return err
 		}
 	}
+	if err := rb.Err(); err != nil {
+		return err
+	}
 	bw.WriteString("]\n")
 	return bw.Flush()
 }

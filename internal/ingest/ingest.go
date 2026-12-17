@@ -171,7 +171,7 @@ func addColumns(c *ch.Client, table string, defs []string) error {
 // sampleIDColumns names, per staging table of record files, the column whose
 // ids cbioportal-core's importer reads through StableIdUtil.getSampleId.
 var sampleIDColumns = map[string]string{
-	"clinical_sample": "sample_id", "clinical_mixed": "sample_id",
+	"clinical_sample":   "sample_id",
 	"mutation_extended": "tumor_sample_barcode", "mutation_uncalled": "tumor_sample_barcode",
 	"cna_seg": "id", "cna_discrete_long": "sample_id", "gene_panel_matrix": "sample_id",
 }
@@ -243,6 +243,17 @@ func ingestRecord(c *ch.Client, studyID string, fileNum int, f *parser.DataFile)
 		return FileStat{}, err
 	}
 	cols := parser.SanitizeColumns(h.Columns)
+	var keep []int
+	if f.ClinicalLevel != "" {
+		if keep, err = parser.MixedLevelColumns(f.DataPath, f.ClinicalLevel == "PATIENT"); err != nil {
+			return FileStat{}, err
+		}
+		levelCols := make([]string, len(keep))
+		for n, i := range keep {
+			levelCols[n] = cols[i]
+		}
+		cols = levelCols
+	}
 	if headerTables[f.StageSlug] {
 		if err := recordHeader(c, studyID, f.StageSlug, fileName(f.DataPath), cols, h.Raw); err != nil {
 			return FileStat{}, err
@@ -257,6 +268,9 @@ func ingestRecord(c *ch.Client, studyID string, fileNum int, f *parser.DataFile)
 		if i := slices.Index(cols, "value"); i >= 0 {
 			body.Edit = parser.DiscreteCNAColumn(i)
 		}
+	}
+	if keep != nil {
+		body.Edit = parser.SelectColumns(keep)
 	}
 	return runInsert(c, f, studyID, fileNum, cols, body, &emitted)
 }

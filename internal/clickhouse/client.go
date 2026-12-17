@@ -76,6 +76,7 @@ func (c *Client) WithDatabase(db string) *Client {
 	d := *c
 	d.database = db
 	d.tables = &tableCache{}
+	d.drv = &driverPool{}
 	return &d
 }
 
@@ -183,6 +184,7 @@ func (c *Client) Pinned() *Client {
 	t.MaxIdleConnsPerHost = 1
 	d := *c
 	d.http = &http.Client{Timeout: c.http.Timeout, Transport: c.wrap(t)}
+	d.drv = &driverPool{}
 	return &d
 }
 
@@ -323,7 +325,10 @@ func (c *Client) post(query url.Values, body io.Reader) (string, error) {
 		return "", fmt.Errorf("clickhouse transport: %w", err)
 	}
 	defer resp.Body.Close()
-	out, _ := io.ReadAll(resp.Body)
+	out, readErr := io.ReadAll(resp.Body)
+	if readErr != nil && resp.StatusCode/100 == 2 {
+		return "", fmt.Errorf("clickhouse transport: reading response: %w", readErr)
+	}
 	if resp.StatusCode/100 != 2 && unfinishedOnInactiveReplicas(out) {
 		return "", nil
 	}

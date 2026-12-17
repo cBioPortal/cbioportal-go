@@ -75,22 +75,21 @@ func computedClinicalAttributes(c *client, rawDB, targetDB string, hasMutations,
 	if production {
 		computed = append(computed, cancerTypesFromOncotreeSQL(rawDB, base))
 	}
-	if len(computed) == 0 {
-		return nil
-	}
-	// Materialized: the mutation count scans every mutation, and the clinical
-	// views are read on every study-view query.
-	if err := c.fill(targetDB, "clinical_sample_computed", "(study_id, sample_id, attr_id)",
-		strings.Join(computed, " UNION ALL ")); err != nil {
-		return fmt.Errorf("computed clinical attributes: %w", err)
-	}
-	union := fmt.Sprintf("SELECT study_id, sample_id, attr_id, attr_value FROM `%s`.clinical_sample_computed", targetDB)
-	if _, err := c.Execute(fmt.Sprintf(
-		"CREATE OR REPLACE VIEW `%[1]s`.`clinical_sample` AS "+
-			"SELECT * FROM (%[2]s) b WHERE (b.study_id, b.sample_id, b.attr_id) NOT IN (SELECT study_id, sample_id, attr_id FROM (%[3]s)) "+
-			"UNION ALL %[3]s",
-		targetDB, base, union)); err != nil {
-		return fmt.Errorf("computed clinical attributes: %w", err)
+	if len(computed) > 0 {
+		// Materialized: the mutation count scans every mutation, and the
+		// clinical views are read on every study-view query.
+		if err := c.fill(targetDB, "clinical_sample_computed", "(study_id, sample_id, attr_id)",
+			strings.Join(computed, " UNION ALL ")); err != nil {
+			return fmt.Errorf("computed clinical attributes: %w", err)
+		}
+		union := fmt.Sprintf("SELECT study_id, sample_id, attr_id, attr_value FROM `%s`.clinical_sample_computed", targetDB)
+		if _, err := c.Execute(fmt.Sprintf(
+			"CREATE OR REPLACE VIEW `%[1]s`.`clinical_sample` AS "+
+				"SELECT * FROM (%[2]s) b WHERE (b.study_id, b.sample_id, b.attr_id) NOT IN (SELECT study_id, sample_id, attr_id FROM (%[3]s)) "+
+				"UNION ALL %[3]s",
+			targetDB, base, union)); err != nil {
+			return fmt.Errorf("computed clinical attributes: %w", err)
+		}
 	}
 	if err := samplesPerPatient(c, rawDB, targetDB); err != nil {
 		return err

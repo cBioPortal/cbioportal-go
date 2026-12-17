@@ -212,16 +212,21 @@ func studyExtraViews(c *client, rawDB, targetDB, refDB string, hasRef bool, exis
 // resolveGenesSQL resolves the `sym` column of inner like cbioportal-core's
 // DaoGeneOptimized.getNonAmbiguousGene: a numeric value is an Entrez id,
 // otherwise a Hugo symbol (case-insensitive), otherwise an alias that maps to
-// exactly one gene. Unresolved rows are dropped. The result has every inner
+// exactly one gene, or the gene disambiguatedSymbols names for an ambiguous
+// alias. Unresolved rows are dropped. The result has every inner
 // column plus entrez_gene_id, hugo_gene_symbol and gene_type.
 func resolveGenesSQL(refDB, inner string) string {
+	disamb := "toInt64(0)"
+	for _, d := range disambiguatedSymbols {
+		disamb = fmt.Sprintf("if(t.sym = '%s', toInt64(%s), %s)", d[0], d[1], disamb)
+	}
 	return fmt.Sprintf(
 		"SELECT r.*, gg.hugo_gene_symbol AS hugo_gene_symbol, gg.type AS gene_type FROM ("+
-			"SELECT t.*, multiIf(match(t.sym, '^[0-9]+$'), g2.entrez_gene_id, g1.entrez_gene_id > 0, g1.entrez_gene_id, ga.e) AS entrez_gene_id "+
+			"SELECT t.*, multiIf(match(t.sym, '^[0-9]+$'), g2.entrez_gene_id, g1.entrez_gene_id > 0, g1.entrez_gene_id, ga.n = 1, ga.e, ga.n > 1, %[3]s, toInt64(0)) AS entrez_gene_id "+
 			"FROM (%[2]s) t "+
 			"LEFT JOIN `%[1]s`.gene g1 ON upper(t.sym) = upper(g1.hugo_gene_symbol) "+
-			"LEFT JOIN (SELECT upper(gene_alias) AS a, any(entrez_gene_id) AS e FROM `%[1]s`.gene_alias GROUP BY a HAVING uniqExact(entrez_gene_id) = 1) ga ON upper(t.sym) = ga.a "+
+			"LEFT JOIN (SELECT upper(gene_alias) AS a, any(entrez_gene_id) AS e, uniqExact(entrez_gene_id) AS n FROM `%[1]s`.gene_alias GROUP BY a) ga ON upper(t.sym) = ga.a "+
 			"LEFT JOIN `%[1]s`.gene g2 ON toInt64OrZero(t.sym) = g2.entrez_gene_id"+
 			") r INNER JOIN `%[1]s`.gene gg ON r.entrez_gene_id = gg.entrez_gene_id WHERE r.entrez_gene_id > 0",
-		refDB, inner)
+		refDB, inner, disamb)
 }

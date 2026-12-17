@@ -81,6 +81,10 @@ type DataFile struct {
 	EntityMetaProperties []string
 	Layout               Layout
 	StageSlug            string
+	// ClinicalLevel is "PATIENT" or "SAMPLE" for a file standing for one
+	// level of a MIXED_ATTRIBUTES clinical file (see splitMixedClinical),
+	// and empty otherwise.
+	ClinicalLevel string
 	// ImportSeq is the meta file's position in directory order, the order in
 	// which cbioportal-core's importer takes files of the same kind.
 	ImportSeq int
@@ -339,7 +343,28 @@ func Scan(dir string) (*Study, error) {
 	if s.StudyID == "" {
 		s.StudyID = filepath.Base(dir)
 	}
+	s.Files = splitMixedClinical(s.Files)
 	return s, nil
+}
+
+// splitMixedClinical replaces each MIXED_ATTRIBUTES clinical file with two
+// entries for the same file, one staged as sample data and one as patient
+// data, each reading only the columns of its level: ImportClinicalData
+// stores a mixed file's sample attributes with its samples and its
+// patient attributes with its patients.
+func splitMixedClinical(files []DataFile) []DataFile {
+	out := make([]DataFile, 0, len(files))
+	for _, f := range files {
+		if f.StageSlug != "clinical_mixed" {
+			out = append(out, f)
+			continue
+		}
+		sample, patient := f, f
+		sample.StageSlug, sample.ClinicalLevel = "clinical_sample", "SAMPLE"
+		patient.StageSlug, patient.ClinicalLevel = "clinical_patient", "PATIENT"
+		out = append(out, sample, patient)
+	}
+	return out
 }
 
 // extraMutationFiles returns the study's other mutation files, loaded into

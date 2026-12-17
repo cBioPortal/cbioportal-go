@@ -18,7 +18,7 @@ import (
 // header would have, and a file with new column names replaces the view
 // instead of altering a table.
 var rowTables = map[string]bool{
-	"clinical_sample": true, "clinical_patient": true, "clinical_mixed": true,
+	"clinical_sample": true, "clinical_patient": true,
 	"mutation_extended": true, "mutation_uncalled": true,
 	"structural_variant": true, "timeline": true,
 }

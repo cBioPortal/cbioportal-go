@@ -28,18 +28,31 @@ func (c *Client) QueryStreamP(ctx context.Context, sql, format string, p Params)
 type RowBinaryReader struct {
 	r   *bufio.Reader
 	buf [8]byte
+	err error
 }
+
+// maxStringLen caps one String value; real values are far smaller.
+const maxStringLen = 1 << 24
 
 func NewRowBinaryReader(r io.Reader) *RowBinaryReader {
 	return &RowBinaryReader{r: bufio.NewReaderSize(r, 1<<18)}
 }
 
-// More reports whether another row follows; it is false at a clean end of
-// the stream.
+// More reports whether another row follows. It is false at a clean end of
+// the stream and when reading failed; callers check Err after the loop.
 func (b *RowBinaryReader) More() bool {
+	if b.err != nil {
+		return false
+	}
 	_, err := b.r.Peek(1)
+	if err != nil && !errors.Is(err, io.EOF) {
+		b.err = err
+	}
 	return err == nil
 }
+
+// Err returns the read error that ended More, or nil after a clean end.
+func (b *RowBinaryReader) Err() error { return b.err }
 
 // String reads a String into dst (reused) and returns it.
 func (b *RowBinaryReader) String(dst []byte) ([]byte, error) {
@@ -47,7 +60,7 @@ func (b *RowBinaryReader) String(dst []byte) ([]byte, error) {
 	if err != nil {
 		return dst, noEOF(err)
 	}
-	if n > 1<<30 {
+	if n > maxStringLen {
 		return dst, fmt.Errorf("rowbinary: string length %d", n)
 	}
 	if uint64(cap(dst)) < n {

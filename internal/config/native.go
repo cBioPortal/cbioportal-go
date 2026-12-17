@@ -3,6 +3,7 @@ package config
 import (
 	"fmt"
 	"maps"
+	"net/url"
 	"slices"
 	"strconv"
 	"strings"
@@ -230,7 +231,7 @@ func ApplySettings(props, values map[string]string) (map[string]string, error) {
 				if other, ok := from[k]; ok {
 					return nil, fmt.Errorf("--%s and --%s set %s differently", other, s.Name, k)
 				}
-				shown := nv
+				shown := Redact(k, nv)
 				if s.Secret || Secret(k) {
 					shown = "(another value)"
 				}
@@ -283,10 +284,18 @@ func Secret(name string) bool {
 	return strings.HasSuffix(n, "token")
 }
 
-// Redact returns v, or a placeholder when name holds a credential.
+// Redact returns v, or a placeholder when name holds a credential. A value
+// that is a URL with a password (a Redis URL) has only the password hidden.
 func Redact(name, v string) string {
 	if v != "" && Secret(name) {
 		return "(redacted)"
+	}
+	if strings.Contains(v, "://") {
+		if u, err := url.Parse(v); err == nil {
+			if _, has := u.User.Password(); has {
+				return u.Redacted()
+			}
+		}
 	}
 	return v
 }

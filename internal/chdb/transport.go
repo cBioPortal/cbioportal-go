@@ -161,7 +161,10 @@ var (
 
 // run executes a request on a connection of the pool.
 func (e *Engine) run(req *request) ([]byte, error) {
-	c := e.acquire()
+	c, err := e.acquire()
+	if err != nil {
+		return nil, err
+	}
 	defer e.release(c)
 	if err := e.use(c, req.database); err != nil {
 		return nil, err

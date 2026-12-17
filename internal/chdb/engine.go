@@ -18,6 +18,7 @@ type Engine struct {
 	pool    chan *conn
 	all     []*conn
 	closing sync.Once
+	done    chan struct{} // closed when Close starts
 }
 
 type conn struct {
@@ -41,7 +42,7 @@ func Open(libPath, dataPath string, size int) (*Engine, error) {
 	if err != nil {
 		return nil, err
 	}
-	e := &Engine{l: l, path: dataPath, tempDir: tmp, pool: make(chan *conn, max(size, 1))}
+	e := &Engine{l: l, path: dataPath, tempDir: tmp, pool: make(chan *conn, max(size, 1)), done: make(chan struct{})}
 	args := []string{"chdb", "--path=" + dataPath}
 	argv := make([]*byte, len(args))
 	for i, a := range args {
@@ -68,6 +69,11 @@ func (e *Engine) Path() string { return e.path }
 func (e *Engine) Close() error {
 	var err error
 	e.closing.Do(func() {
+		close(e.done)
+		// Taking every connection of the pool waits for the statements still running.
+		for range e.all {
+			<-e.pool
+		}
 		for _, c := range e.all {
 			e.l.closeConn(c.ptr)
 		}
@@ -79,7 +85,30 @@ func (e *Engine) Close() error {
 	return err
 }
 
-func (e *Engine) acquire() *conn  { return <-e.pool }
+// errClosed is returned by statements started after Close.
+var errClosed = errors.New("chdb: the engine is closed")
+
+// acquire takes a connection from the pool; it fails once Close has begun.
+func (e *Engine) acquire() (*conn, error) {
+	select {
+	case <-e.done:
+		return nil, errClosed
+	default:
+	}
+	select {
+	case c := <-e.pool:
+		select {
+		case <-e.done:
+			e.pool <- c
+			return nil, errClosed
+		default:
+		}
+		return c, nil
+	case <-e.done:
+		return nil, errClosed
+	}
+}
+
 func (e *Engine) release(c *conn) { e.pool <- c }
 
 // exec runs a statement that returns no rows of interest on c.
@@ -94,7 +123,10 @@ func (e *Engine) exec(c *conn, sql string) error {
 
 // Query runs sql on any connection and returns its output in format.
 func (e *Engine) Query(sql, format string) ([]byte, error) {
-	c := e.acquire()
+	c, err := e.acquire()
+	if err != nil {
+		return nil, err
+	}
 	defer e.release(c)
 	r := e.l.query(c.h, sql, format)
 	defer e.l.destroyResult(r)

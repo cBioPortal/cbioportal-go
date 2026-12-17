@@ -296,11 +296,11 @@ func build(c *client, rawDB, targetDB, refDB string, full bool) ([]ViewCount, er
 	// sample_profile is materialized rather than a view: it is small, read on
 	// every study-view and alteration query, and expensive to derive (it scans
 	// every profile's staging table), like prod's own sample_profile table.
-	spSQL, hasSampleProfile := sampleProfileSQL(c, rawDB, targetDB)
+	spSQL, _ := sampleProfileSQL(c, rawDB, targetDB)
 	if err := materialize("sample_profile", "(study_id, profile_stable_id, sample_id)", spSQL); err != nil {
 		return nil, err
 	}
-	if hasSampleProfile && exists("clinical_sample") && exists("clinical_attribute_meta") {
+	if exists("clinical_sample") && exists("clinical_attribute_meta") {
 		if err := computedClinicalAttributes(c, rawDB, targetDB, exists("mutation_extended"), exists("cna_seg")); err != nil {
 			return nil, err
 		}
@@ -779,14 +779,19 @@ func cnaSQL(c *client, rawDB, targetDB string, fromMatrix, fromLong bool) string
 			return "''"
 		}
 		ns := namespaceColumnsExpr(c, rawDB, lcols, "c.")
+		// The importer keeps the first line of a duplicated gene and sample.
+		order := ""
+		if lcols["file_num"] && lcols["row_num"] {
+			order = " ORDER BY c.file_num, c.row_num"
+		}
 		parts = append(parts, fmt.Sprintf(
 			"SELECT * FROM (SELECT c.study_id AS study_id, c.sample_id AS sample_id, gk.resolved_hugo_gene_symbol AS hugo_symbol, "+
 				"toString(gk.resolved_entrez_gene_id) AS entrez_gene_id, if(c.value = '-1.5', '-2', c.value) AS alteration, "+
 				"c.profile_stable_id AS profile_stable_id, %s AS cbp_driver, %s AS cbp_driver_tiers, "+
 				"%s AS cbp_driver_annotation, %s AS cbp_driver_tiers_annotation, %s AS namespace_columns FROM `%s`.cna_discrete_long c%s "+
-				"WHERE alteration IN %s) LIMIT 1 BY study_id, profile_stable_id, entrez_gene_id, sample_id",
+				"WHERE alteration IN %s%s LIMIT 1 BY study_id, profile_stable_id, entrez_gene_id, sample_id)",
 			opt("cbp_driver"), opt("cbp_driver_tiers"), opt("cbp_driver_annotation"), opt("cbp_driver_tiers_annotation"), ns, rawDB,
-			geneKeyJoin(targetDB, "cna_discrete_long", "c", "hugo_symbol", "entrez_gene_id"), levels))
+			geneKeyJoin(targetDB, "cna_discrete_long", "c", "hugo_symbol", "entrez_gene_id"), levels, order))
 	}
 	return strings.Join(parts, " UNION ALL ")
 }
@@ -879,6 +884,11 @@ func clinicalLongSQL(c *client, rawDB, srcTable, idCol string) (string, error) {
 					"FROM (%[2]s) l LEFT JOIN (%[3]s) r ON r.study_id = l.study_id AND r.col = l.attr_id",
 				idCol, sel, renames)
 		}
+	}
+	if srcTable == "clinical_patient" {
+		// A MIXED_ATTRIBUTES file repeats a patient's attributes on each of
+		// its sample rows; the importer stores each once.
+		sel = fmt.Sprintf("SELECT * FROM (%s) LIMIT 1 BY study_id, patient_id, attr_id", sel)
 	}
 	return sel, nil
 }

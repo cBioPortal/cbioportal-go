@@ -228,13 +228,16 @@ func (c *Client) queryRows(ctx context.Context, sql string, p Params, settings c
 	return conn.Query(clickhouse.Context(ctx, opts...), q)
 }
 
-// driverSettings merges a query's settings with the client's (the query's
-// win).
+// driverSettings merges the process settings, the client's and a query's
+// (later ones win).
 func (c *Client) driverSettings(settings clickhouse.Settings) clickhouse.Settings {
-	if len(c.settings) == 0 {
+	if len(c.settings) == 0 && len(processSettings) == 0 {
 		return settings
 	}
 	all := clickhouse.Settings{}
+	for k, v := range processSettings {
+		all[k] = v
+	}
 	for k, v := range c.settings {
 		all[k] = v
 	}
