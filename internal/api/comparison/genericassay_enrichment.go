@@ -154,23 +154,18 @@ func (s Server) gaOneCasePerPatient(studyID string, cases [][]string) ([][]strin
 	for _, c := range cases {
 		all = append(all, c...)
 	}
-	patientOf := map[string]string{}
-	if len(all) > 0 {
-		p := ch.Params{}
-		rows, err := ch.QueryP[studies.IDRow](s.CH,
-			"SELECT sample_id AS sampleId, patient_id AS patientId FROM "+core.BySamples(studyID, all).From(core.ParamsBinder(p), core.TSample), p)
-		if err != nil {
-			return nil, err
-		}
-		for _, r := range rows {
-			patientOf[r.SampleID] = "p:" + r.PatientID
-		}
+	patientOf, err := s.gaPatientsOf(studyID, all)
+	if err != nil {
+		return nil, err
 	}
 	out := make([][]string, len(cases))
 	for i, c := range cases {
 		seen := map[string]bool{}
 		for _, id := range c {
-			p := patientOf[id]
+			p := "p:" + patientOf[id]
+			if _, known := patientOf[id]; !known {
+				p = ""
+			}
 			if seen[p] {
 				continue
 			}
@@ -179,6 +174,25 @@ func (s Server) gaOneCasePerPatient(studyID string, cases [][]string) ([][]strin
 		}
 	}
 	return out, nil
+}
+
+// gaPatientsOf maps the given sample ids of a study to their patient ids;
+// ids that are no sample of the study are left out.
+func (s Server) gaPatientsOf(studyID string, sampleIDs []string) (map[string]string, error) {
+	patientOf := map[string]string{}
+	if len(sampleIDs) == 0 {
+		return patientOf, nil
+	}
+	p := ch.Params{}
+	rows, err := ch.QueryP[studies.IDRow](s.CH,
+		"SELECT sample_id AS sampleId, patient_id AS patientId FROM "+core.BySamples(studyID, sampleIDs).From(core.ParamsBinder(p), core.TSample), p)
+	if err != nil {
+		return nil, err
+	}
+	for _, r := range rows {
+		patientOf[r.SampleID] = r.PatientID
+	}
+	return patientOf, nil
 }
 
 // gaCaseMatrixKeys maps each group's cases to the profiled samples they

@@ -348,12 +348,16 @@ func (s Server) genericAssayEnrichmentsFetch(w http.ResponseWriter, r *http.Requ
 		core.WriteError(w, http.StatusNotFound, core.MsgMolecularProfileNotFound(id))
 		return
 	}
+	var err error
 	if patient {
-		var err error
 		if groups, err = s.patientCasesToSamples(groups); err != nil {
 			core.Fail(w, r, err)
 			return
 		}
+	}
+	if groups, err = s.patientLevelColumns(groups); err != nil {
+		core.Fail(w, r, err)
+		return
 	}
 	if len(groups) < 2 {
 		core.WriteJSON(w, []GenericAssayEnrichment{})
@@ -423,6 +427,78 @@ func (s Server) groupProfilePairs(groups []casesGroup) [][2]string {
 		}
 	}
 	return pairs
+}
+
+// patientColumnCases keeps the first sample of each patient, named by its patient id.
+func patientColumnCases(cases []caseIdentifier, patientOf map[string]string) []caseIdentifier {
+	var out []caseIdentifier
+	seen := map[string]bool{}
+	for _, c := range cases {
+		p, known := patientOf[c.CaseID]
+		if !known || seen[p] {
+			continue
+		}
+		seen[p] = true
+		out = append(out, caseIdentifier{CaseID: p, MolecularProfileID: c.MolecularProfileID})
+	}
+	return out
+}
+
+// patientLevelColumns rewrites the cases of patient-level generic assay
+// profiles, whose matrix columns are patient ids: each group keeps one case
+// per patient (Java's filterMolecularProfileCaseSets) and names it by the
+// patient id. Cases of other profiles are kept as they are.
+func (s Server) patientLevelColumns(groups []casesGroup) ([]casesGroup, error) {
+	levels := map[string]bool{}
+	samplesOf := map[string][]string{}
+	metas := map[string]core.ProfileMeta{}
+	for _, g := range groups {
+		for _, c := range g.MolecularProfileCaseIdentifiers {
+			if _, seen := levels[c.MolecularProfileID]; !seen {
+				m, _ := s.ProfileMeta(c.MolecularProfileID)
+				metas[c.MolecularProfileID] = m
+				pl, err := s.GAProfilePatientLevel(m)
+				if err != nil {
+					return nil, err
+				}
+				levels[c.MolecularProfileID] = pl
+			}
+			if levels[c.MolecularProfileID] {
+				samplesOf[c.MolecularProfileID] = append(samplesOf[c.MolecularProfileID], c.CaseID)
+			}
+		}
+	}
+	if len(samplesOf) == 0 {
+		return groups, nil
+	}
+	patientOf := map[string]map[string]string{}
+	for id, samples := range samplesOf {
+		m, err := s.gaPatientsOf(metas[id].StudyID, samples)
+		if err != nil {
+			return nil, err
+		}
+		patientOf[id] = m
+	}
+	out := make([]casesGroup, len(groups))
+	for i, g := range groups {
+		out[i] = casesGroup{Name: g.Name}
+		byProfile := map[string][]caseIdentifier{}
+		var order []string
+		for _, c := range g.MolecularProfileCaseIdentifiers {
+			if _, ok := byProfile[c.MolecularProfileID]; !ok {
+				order = append(order, c.MolecularProfileID)
+			}
+			byProfile[c.MolecularProfileID] = append(byProfile[c.MolecularProfileID], c)
+		}
+		for _, id := range order {
+			cs := byProfile[id]
+			if levels[id] {
+				cs = patientColumnCases(cs, patientOf[id])
+			}
+			out[i].MolecularProfileCaseIdentifiers = append(out[i].MolecularProfileCaseIdentifiers, cs...)
+		}
+	}
+	return out, nil
 }
 
 // patientCasesToSamples rewrites groups whose case ids are patient ids

@@ -94,9 +94,6 @@ const SVResolvedSQL = "SELECT sv.study_id AS study_id, sv.sample_id AS sample_id
 	"LEFT JOIN cbioportal_ref.gene g1 ON g1.hugo_gene_symbol = sv.site1_hugo_symbol " +
 	"LEFT JOIN cbioportal_ref.gene g2 ON g2.hugo_gene_symbol = sv.site2_hugo_symbol"
 
-// svStudy strips the structural-variant profile suffix to recover the study id.
-func svStudy(mpid string) string { return strings.TrimSuffix(mpid, "_structural_variants") }
-
 // svGeneSubQuery is one side of a structural-variant query: an entrez id, or
 // the special values ANY_GENE / NO_GENE.
 type svGeneSubQuery struct {
@@ -133,6 +130,38 @@ type svFilter struct {
 	} `json:"sampleMolecularIdentifiers"`
 }
 
+// svProfileScope is the WHERE part that holds structural variants to the
+// requested profiles, as Java filters by genetic_profile.stable_id: the
+// (profile, sample) identifiers when given, else the profiles' records, those
+// of the sample list's samples if one is named. Unknown profiles select
+// nothing. It also returns the studies of the known profiles.
+func svProfileScope(args *core.SQLArgs, f svFilter, meta func(string) (core.ProfileMeta, bool),
+	listMembers func(core.Binder) string) (string, []string) {
+	var studies []string
+	if len(f.SampleMolecularIdentifiers) > 0 {
+		triples := make([][3]string, 0, len(f.SampleMolecularIdentifiers))
+		for _, id := range f.SampleMolecularIdentifiers {
+			if m, ok := meta(id.MolecularProfileID); ok {
+				triples = append(triples, [3]string{m.StudyID, m.StableID, id.SampleID})
+				studies = append(studies, m.StudyID)
+			}
+		}
+		return "(sv.study_id, sv.profile_stable_id, sv.sample_id) IN " + args.Triples(triples), studies
+	}
+	pairs := make([][2]string, 0, len(f.MolecularProfileIDs))
+	for _, p := range f.MolecularProfileIDs {
+		if m, ok := meta(p); ok {
+			pairs = append(pairs, [2]string{m.StudyID, m.StableID})
+			studies = append(studies, m.StudyID)
+		}
+	}
+	where := "(sv.study_id, sv.profile_stable_id) IN " + args.Pairs(pairs)
+	if f.SampleListID != "" {
+		where += " AND sv.sample_id IN " + listMembers(args)
+	}
+	return where, studies
+}
+
 func (s Server) structuralVariantFetch(w http.ResponseWriter, r *http.Request) {
 	var f svFilter
 	core.ReadBody(r, &f)
@@ -146,23 +175,14 @@ func (s Server) structuralVariantFetch(w http.ResponseWriter, r *http.Request) {
 	case f.SampleMolecularIdentifiers != nil && len(f.SampleMolecularIdentifiers) == 0:
 		core.WriteJSON(w, []StructuralVariant{})
 		return
-	case len(f.SampleMolecularIdentifiers) > 0:
-		pairs := make([][2]string, len(f.SampleMolecularIdentifiers))
-		for i, id := range f.SampleMolecularIdentifiers {
-			pairs[i] = [2]string{svStudy(id.MolecularProfileID), id.SampleID}
-			studies = append(studies, pairs[i][0])
-		}
-		where = "(sv.study_id, sv.sample_id) IN " + args.Pairs(pairs)
-	case len(f.MolecularProfileIDs) > 0:
-		studies = make([]string, len(f.MolecularProfileIDs))
-		for i, p := range f.MolecularProfileIDs {
-			studies[i] = svStudy(p)
-		}
-		where = "sv.study_id IN " + args.Strs(studies)
-		if f.SampleListID != "" {
-			where += " AND sv.sample_id IN " + s.BySampleList(f.SampleListID).ListMembers(args)
-		}
+	case len(f.SampleMolecularIdentifiers) > 0, len(f.MolecularProfileIDs) > 0:
+		where, studies = svProfileScope(args, f, s.ProfileMeta, s.BySampleList(f.SampleListID).ListMembers)
 	default:
+		core.WriteJSON(w, []StructuralVariant{})
+		return
+	}
+
+	if len(studies) == 0 {
 		core.WriteJSON(w, []StructuralVariant{})
 		return
 	}

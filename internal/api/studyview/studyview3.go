@@ -206,41 +206,6 @@ func (s Server) clinicalDataEnrichmentsFetch(w http.ResponseWriter, r *http.Requ
 		return m
 	}
 
-	// groupValues selects (attr_id, grp, v) over every group: sample-level
-	// values of the group's samples, patient-level values once per patient of
-	// the group, and for conflicting attributes both the sample-level values
-	// and the patient value once per sample of each of the group's patients.
-	// valueOf renders the value (and cond the row filter) for an attr_value
-	// column.
-	groupValues := func(valueOf, cond func(col string) string, ids map[enrichmentLevel][]string) string {
-		var parts []string
-		sampleIDs := append(append([]string{}, ids[levelSample]...), ids[levelConflicting]...)
-		if len(sampleIDs) > 0 {
-			parts = append(parts, fmt.Sprintf(
-				"SELECT c.attr_id AS attr_id, g.grp AS grp, %s AS v FROM group_samples g "+
-					"INNER JOIN %s c ON c.study_id = g.study_id AND c.sample_id = g.sample_id "+
-					"WHERE c.attr_id IN %s AND %s",
-				valueOf("c.attr_value"), groupStudies.Rows(args, core.TClinicalSample), args.Strs(sampleIDs), cond("c.attr_value")))
-		}
-		groupPatients := "(SELECT DISTINCT grp, study_id, patient_id FROM group_samples)"
-		if p := ids[levelPatient]; len(p) > 0 {
-			parts = append(parts, fmt.Sprintf(
-				"SELECT c.attr_id AS attr_id, g.grp AS grp, %s AS v FROM %s g "+
-					"INNER JOIN %s c ON c.study_id = g.study_id AND c.patient_id = g.patient_id "+
-					"WHERE c.attr_id IN %s AND %s",
-				valueOf("c.attr_value"), groupPatients, groupStudies.Rows(args, core.TClinicalPatient), args.Strs(p), cond("c.attr_value")))
-		}
-		if p := ids[levelConflicting]; len(p) > 0 {
-			parts = append(parts, fmt.Sprintf(
-				"SELECT c.attr_id AS attr_id, g.grp AS grp, %s AS v FROM %s g "+
-					"INNER JOIN %s s ON s.study_id = g.study_id AND s.patient_id = g.patient_id "+
-					"INNER JOIN %s c ON c.study_id = g.study_id AND c.patient_id = g.patient_id "+
-					"WHERE c.attr_id IN %s AND %s",
-				valueOf("c.attr_value"), groupPatients, groupStudies.Samples(args), groupStudies.Rows(args, core.TClinicalPatient), args.Strs(p), cond("c.attr_value")))
-		}
-		return strings.Join(parts, " UNION ALL ")
-	}
-
 	// Categorical attributes: per attribute, group and value, the case count
 	// (NA-like values excluded).
 	type catRow struct {
@@ -256,7 +221,7 @@ func (s Server) clinicalDataEnrichmentsFetch(w http.ResponseWriter, r *http.Requ
 	if len(categorical) > 0 {
 		rows, err := core.QueryA[catRow](s.CH, fmt.Sprintf(
 			"%sSELECT attr_id, grp, v AS value, count() AS c FROM (%s) GROUP BY attr_id, grp, v ORDER BY attr_id, grp, v",
-			withGroups, groupValues(func(col string) string { return col }, naFilter, idsByLevel(categorical))), args)
+			withGroups, groupValuesSQL(args, groupStudies, func(col string) string { return col }, naFilter, idsByLevel(categorical))), args)
 		if err != nil {
 			core.Fail(w, r, err)
 			return
@@ -326,7 +291,7 @@ func (s Server) clinicalDataEnrichmentsFetch(w http.ResponseWriter, r *http.Requ
 				"SELECT attr_id, grp, rank() OVER (PARTITION BY attr_id ORDER BY v) + (count() OVER (PARTITION BY attr_id, v) - 1) / 2 AS r, "+
 				"toFloat64(count() OVER (PARTITION BY attr_id, v)) AS t, uniqExact(v) OVER (PARTITION BY attr_id) AS nd FROM (%s)"+
 				") GROUP BY attr_id, grp ORDER BY attr_id, grp",
-			withGroups, groupValues(func(col string) string { return "toFloat64(" + col + ")" },
+			withGroups, groupValuesSQL(args, groupStudies, func(col string) string { return "toFloat64(" + col + ")" },
 				func(col string) string { return "match(" + col + ", " + args.Str(decimalCreatable) + ")" }, idsByLevel(numeric))), args)
 		if err != nil {
 			core.Fail(w, r, err)
@@ -687,4 +652,38 @@ func (s Server) customDataCountsFetch(w http.ResponseWriter, r *http.Request) {
 		out = append(out, item)
 	}
 	core.WriteJSON(w, out)
+}
+
+// groupValuesSQL selects (attr_id, grp, v) over every group: sample-level
+// values of the group's samples, patient-level values once per patient of
+// the group, and for conflicting attributes both the sample-level values
+// and the patient value once per sample of each of the group's patients.
+// valueOf renders the value (and cond the row filter) for an attr_value
+// column.
+func groupValuesSQL(args core.Binder, groupStudies core.Scope, valueOf, cond func(col string) string, ids map[enrichmentLevel][]string) string {
+	var parts []string
+	sampleIDs := append(append([]string{}, ids[levelSample]...), ids[levelConflicting]...)
+	if len(sampleIDs) > 0 {
+		parts = append(parts, fmt.Sprintf(
+			"SELECT c.attr_id AS attr_id, g.grp AS grp, %s AS v FROM group_samples g "+
+				"INNER JOIN %s c ON c.study_id = g.study_id AND c.sample_id = g.sample_id "+
+				"WHERE c.attr_id IN %s AND %s",
+			valueOf("c.attr_value"), groupStudies.Rows(args, core.TClinicalSample), args.Strs(sampleIDs), cond("c.attr_value")))
+	}
+	groupPatients := "(SELECT DISTINCT grp, study_id, patient_id FROM group_samples)"
+	if p := ids[levelPatient]; len(p) > 0 {
+		parts = append(parts, fmt.Sprintf(
+			"SELECT c.attr_id AS attr_id, g.grp AS grp, %s AS v FROM %s g "+
+				"INNER JOIN %s c ON c.study_id = g.study_id AND c.patient_id = g.patient_id "+
+				"WHERE c.attr_id IN %s AND %s",
+			valueOf("c.attr_value"), groupPatients, groupStudies.Rows(args, core.TClinicalPatient), args.Strs(p), cond("c.attr_value")))
+	}
+	if p := ids[levelConflicting]; len(p) > 0 {
+		parts = append(parts, fmt.Sprintf(
+			"SELECT c.attr_id AS attr_id, g.grp AS grp, %s AS v FROM group_samples g "+
+				"INNER JOIN %s c ON c.study_id = g.study_id AND c.patient_id = g.patient_id "+
+				"WHERE c.attr_id IN %s AND %s",
+			valueOf("c.attr_value"), groupStudies.Rows(args, core.TClinicalPatient), args.Strs(p), cond("c.attr_value")))
+	}
+	return strings.Join(parts, " UNION ALL ")
 }

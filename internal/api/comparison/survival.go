@@ -169,22 +169,32 @@ func javaDouble(v float64) string {
 	return strconv.FormatFloat(v, 'f', -1, 64)
 }
 
+// survivalRequest is the body of survival-data/fetch.
+type survivalRequest struct {
+	AttributeIDPrefix              string                          `json:"attributeIdPrefix"`
+	PatientIdentifiers             []core.Identifier               `json:"patientIdentifiers"`
+	StartEventRequestIdentifier    *clinicalEventRequestIdentifier `json:"startEventRequestIdentifier"`
+	EndEventRequestIdentifier      *clinicalEventRequestIdentifier `json:"endEventRequestIdentifier"`
+	CensoredEventRequestIdentifier *clinicalEventRequestIdentifier `json:"censoredEventRequestIdentifier"`
+}
+
+// nothingToCompute is true without patients or a start event. The prefix
+// may be empty: the attributes are then named _MONTHS and _STATUS. A missing
+// prefix and an empty patient list are answered 400 before the handler runs.
+func (r survivalRequest) nothingToCompute() bool {
+	return len(r.PatientIdentifiers) == 0 || r.StartEventRequestIdentifier == nil
+}
+
 // survivalDataFetch serves POST /api/survival-data/fetch: survival computed from
 // timeline events (ClinicalEventServiceImpl.getSurvivalData). For each patient
 // with a start event, <prefix>_MONTHS is the time from the start event to the
 // end event (status 1:EVENT) or, without one, to a later censoring event
 // (status 0:CENSORED); patients with neither are skipped.
 func (s Server) survivalDataFetch(w http.ResponseWriter, r *http.Request) {
-	var req struct {
-		AttributeIDPrefix              string                          `json:"attributeIdPrefix"`
-		PatientIdentifiers             []core.Identifier               `json:"patientIdentifiers"`
-		StartEventRequestIdentifier    *clinicalEventRequestIdentifier `json:"startEventRequestIdentifier"`
-		EndEventRequestIdentifier      *clinicalEventRequestIdentifier `json:"endEventRequestIdentifier"`
-		CensoredEventRequestIdentifier *clinicalEventRequestIdentifier `json:"censoredEventRequestIdentifier"`
-	}
+	var req survivalRequest
 	core.ReadBody(r, &req)
 	out := []studies.ClinicalData{}
-	if req.AttributeIDPrefix == "" || len(req.PatientIdentifiers) == 0 || req.StartEventRequestIdentifier == nil {
+	if req.nothingToCompute() {
 		core.WriteJSON(w, out)
 		return
 	}
