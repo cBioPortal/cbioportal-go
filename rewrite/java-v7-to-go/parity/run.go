@@ -305,7 +305,7 @@ func refreshStatus(o runOptions) error {
 // capPrefix (memoryCap), so a runaway comparison ends only itself.
 func runParitydiff(o runOptions, capPrefix []string, bin, corpus, run string) {
 	args := append(append([]string{}, capPrefix...), bin, "-corpus", corpus, "-a", o.a, "-b", o.b, "-ua", o.ua, "-rate", o.rate,
-		"-cache", "", "-retry", "2m", "-self-check", "-q", "-json", filepath.Join(run, "results.json"),
+		"-cache", "", "-retry", "2m", "-retries", "3", "-self-check", "-q", "-json", filepath.Join(run, "results.json"),
 		"-dump", filepath.Join(run, "dump"), "-dump-unexplained", "-dump-max", "1000000",
 		"-spool", filepath.Join(run, "spool"))
 	if o.bUser != "" {

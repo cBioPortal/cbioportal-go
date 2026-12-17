@@ -587,7 +587,8 @@ func main() {
 	dumpUnexplained := flag.Bool("dump-unexplained", false, "dump only responses that differ without a known reason")
 	timeout := flag.Duration("timeout", 5*time.Minute, "per-request timeout")
 	selfCheckB := flag.Bool("self-check", false, "send every request to B twice and compare the two answers; A/B differences where they differ are \"nondeterministic\"")
-	retry := flag.Duration("retry", -1, "send requests that failed in transport, with 502/503/504/520-524, or with 500 from B only once more after this pause (negative: no retry)")
+	retry := flag.Duration("retry", -1, "send requests that failed in transport, with 502/503/504/520-524, or with 500 from B only again after this pause (negative: no retry)")
+	retries := flag.Int("retries", 1, "how many times -retry sends a request that keeps failing; the pause doubles each time")
 	flag.StringVar(&userAgent, "ua", userAgent, "User-Agent header (www sends only browser user agents to Java)")
 	flag.IntVar(&streamAbove, "stream-above", streamAbove, "compare top-level arrays element by element when the two bodies together exceed this many bytes, to bound memory")
 	flag.IntVar(&decodeAbove, "decode-above", decodeAbove, "compare bodies that are not arrays only byte for byte when the two together exceed this many bytes")
@@ -699,23 +700,26 @@ func main() {
 		results = append(results, res)
 		printResult(os.Stdout, res, *quiet)
 	}
-	if *retry >= 0 {
+	pause := *retry
+	for round := 0; pause >= 0 && round < *retries; round++ {
 		var again []int
 		for i, r := range results {
 			if transient(r) {
 				again = append(again, i)
 			}
 		}
-		if len(again) > 0 {
-			fmt.Printf("\nretrying %d requests in %s\n", len(again), *retry)
-			time.Sleep(*retry)
-			for _, i := range again {
-				res := compare(selected[i])
-				res.Retried = true
-				results[i] = res
-				printResult(os.Stdout, res, *quiet)
-			}
+		if len(again) == 0 {
+			break
 		}
+		fmt.Printf("\nretrying %d requests in %s\n", len(again), pause)
+		time.Sleep(pause)
+		for _, i := range again {
+			res := compare(selected[i])
+			res.Retried = true
+			results[i] = res
+			printResult(os.Stdout, res, *quiet)
+		}
+		pause *= 2
 	}
 	counts := map[string]int{}
 	for i, r := range results {

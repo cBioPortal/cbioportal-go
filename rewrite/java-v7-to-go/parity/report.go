@@ -247,7 +247,7 @@ func report(in reportInput) string {
 	p("| error | %d |", c.Error)
 	if c.Retried > 0 {
 		p("")
-		p("%d requests failed in transport, with a gateway error (502 to 504, 520 to 524), or with a Java-only 500 and were sent again after 2 min; the table counts the retry.", c.Retried)
+		p("%d requests failed in transport, with a gateway error (502 to 504, 520 to 524), or with a Java-only 500 and were sent again, up to 3 times (after 2, 4 and 8 min); the table counts the last try.", c.Retried)
 	}
 	if bad > 0 {
 		p("")
