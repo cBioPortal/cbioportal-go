@@ -20,6 +20,7 @@ import (
 	"unicode"
 
 	"github.com/cbioportal/cbioportal-go/internal/api/core"
+	"github.com/cbioportal/cbioportal-go/internal/config"
 )
 
 // OAuth2 login, as the Java portal's Spring Security oauth2Login: an OpenID
@@ -761,7 +762,62 @@ func (o *oauth2Login) exchange(r *http.Request, reg *oauth2Registration, code, n
 			return core.User{}, "", errors.New("userinfo subject does not match the ID token")
 		}
 	}
+	if err := checkRegistrationIdentity(reg, claims); err != nil {
+		return core.User{}, "", err
+	}
 	return o.userFromClaims(reg, claims, userinfo), tok.IDToken, nil
+}
+
+// checkRegistrationIdentity applies the checks specific to a registration's
+// provider; only the Microsoft registration has any.
+func checkRegistrationIdentity(reg *oauth2Registration, claims map[string]any) error {
+	if reg.ID == config.MicrosoftRegistration {
+		return checkMicrosoftIdentity(claims)
+	}
+	return nil
+}
+
+// Microsoft's personal-account tenant and the issuer pattern of every
+// tenant's v2.0 tokens.
+const (
+	microsoftPersonalTenant = "9188040d-6c67-4c5b-b112-36a304b66dad"
+	microsoftIssuerPrefix   = "https://login.microsoftonline.com/"
+	microsoftIssuerSuffix   = "/v2.0"
+)
+
+// checkMicrosoftIdentity vets a signature-checked ID token from Microsoft's
+// multi-tenant endpoints before its email address names the user. The
+// issuer must be the token's own tenant. An email claim is trusted only
+// when Microsoft vouches for it: the tenant is the personal-account tenant,
+// where the account owner owns the address, or the xms_edov claim says the
+// email's domain owner is verified. Any other tenant's administrator can
+// put any address in the claim. The error holds no token contents.
+func checkMicrosoftIdentity(claims map[string]any) error {
+	tid, _ := claims["tid"].(string)
+	if tid == "" {
+		return errors.New("Microsoft ID token has no tenant id")
+	}
+	if iss, _ := claims["iss"].(string); iss != microsoftIssuerPrefix+tid+microsoftIssuerSuffix {
+		return errors.New("Microsoft ID token issuer does not match its tenant")
+	}
+	if strings.EqualFold(tid, microsoftPersonalTenant) {
+		return nil
+	}
+	switch v := claims["xms_edov"].(type) {
+	case bool:
+		if v {
+			return nil
+		}
+	case string:
+		if v == "1" || strings.EqualFold(v, "true") {
+			return nil
+		}
+	case float64:
+		if v == 1 {
+			return nil
+		}
+	}
+	return errors.New("Microsoft work or school account without a verified email domain (xms_edov claim)")
 }
 
 func (o *oauth2Login) userInfo(ctx context.Context, endpoint, accessToken string) (map[string]any, error) {
@@ -786,8 +842,9 @@ func (o *oauth2Login) userInfo(ctx context.Context, endpoint, accessToken string
 // checkIDToken validates the claims of a signature-checked ID token: issued
 // by one of issuers, for clientID, unexpired, with the login's nonce. With
 // no issuers (a provider configured without issuer-uri) the issuer is not
-// checked, as in Spring's OidcIdTokenValidator: Microsoft's common endpoint
-// issues tokens under each user's own tenant.
+// checked here, as in Spring's OidcIdTokenValidator: Microsoft's common
+// endpoint issues tokens under each user's own tenant, and
+// checkMicrosoftIdentity checks that issuer.
 func checkIDToken(claims map[string]any, issuers []string, clientID, nonce string, now time.Time) error {
 	if iss, _ := claims["iss"].(string); len(issuers) > 0 && !slices.Contains(issuers, iss) {
 		return fmt.Errorf("ID token issuer %q is not %q", iss, issuers[0])

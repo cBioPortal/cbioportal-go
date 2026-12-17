@@ -526,6 +526,8 @@ A few more details:
   this client, and that it has not expired. This is how Microsoft sign-in
   for both work and personal accounts is set up: Microsoft's `common`
   addresses issue each token in the name of the user's own organization.
+  The Microsoft registration has its own extra checks, described with the
+  Microsoft settings below.
 - Property names can be written in any of Spring's styles. `clientId`,
   `client_id` and `client-id` all mean the same.
 - `{baseUrl}` is the address the browser uses. If a proxy or ingress in
@@ -623,6 +625,28 @@ cbioportal-api --login=optional \
   `openid,profile,email`, and the email address as user name. In the Java
   portal's names, this is a registration named `azure` with these
   addresses, as on www.cbioportal.org.
+
+  The email address is the user name, and saved sessions (virtual studies,
+  groups, settings) belong to that name. Microsoft does not check the
+  `email` claim for work and school accounts: the administrator of any
+  organization can set any address. So go signs a user in only when
+  Microsoft vouches for the address, and refuses the sign-in otherwise
+  (the user lands on the login failure page, and the server log says why,
+  without the user's data). Go also checks that the token's issuer is
+  `https://login.microsoftonline.com/<tenant>/v2.0` for the token's own
+  tenant. The sign-in is accepted when either:
+
+  - the token's tenant is Microsoft's personal-account tenant
+    (`9188040d-6c67-4c5b-b112-36a304b66dad`), where the account owner owns
+    the address, or
+  - the token has the claim `xms_edov` set to true. It means Microsoft
+    verified that the address's domain belongs to the user's organization.
+
+  Microsoft adds `xms_edov` only when the app registration asks for it.
+  In the Azure portal, open the registration, then Token configuration,
+  Add optional claim, choose token type ID, and tick `xms_edov`. (In the
+  manifest, add `xms_edov` to `optionalClaims.idToken`.) Without it, work
+  and school accounts cannot sign in; personal accounts still can.
 - `/config_service` reports `authenticationMethod: optional_oauth2`, so the
   frontend shows its sign-in button. It also reports the signed-in user in
   `user_display_name` and `user_email_address`, or `anonymousUser` when
