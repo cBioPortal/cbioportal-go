@@ -9,7 +9,9 @@ package reference
 import (
 	"bufio"
 	"compress/gzip"
+	"errors"
 	"fmt"
+	"io"
 	"os"
 	"strings"
 
@@ -20,6 +22,10 @@ import (
 // reference_genome_gene from the gzipped seed dump into c's database. Returns
 // (geneRows, aliasRows).
 func LoadReference(c *ch.Client, gzPath string) (uint64, uint64, error) {
+	// A damaged seed is found before any table is emptied.
+	if err := validateGzip(gzPath); err != nil {
+		return 0, 0, err
+	}
 	if err := c.CreateDatabase(); err != nil {
 		return 0, 0, err
 	}
@@ -61,41 +67,71 @@ func LoadReference(c *ch.Client, gzPath string) (uint64, uint64, error) {
 		rggPrefix    = "INSERT INTO `reference_genome_gene` VALUES "
 	)
 	var geneRows, aliasRows uint64
-	for {
-		// mysqldump lines can be many MB; ReadString grows as needed.
-		line, err := r.ReadString('\n')
-		trimmed := strings.TrimRight(line, "\r\n")
+	err = readLines(r, func(trimmed string) error {
 		switch {
 		case strings.HasPrefix(trimmed, genePrefix):
 			n, e := insertValues(c, "gene", trimmed[len(genePrefix):])
-			if e != nil {
-				return 0, 0, e
-			}
 			geneRows += n
+			return e
 		case strings.HasPrefix(trimmed, aliasPrefix):
 			n, e := insertValues(c, "gene_alias", trimmed[len(aliasPrefix):])
-			if e != nil {
-				return 0, 0, e
-			}
 			aliasRows += n
+			return e
 		case strings.HasPrefix(trimmed, cancerPrefix):
-			if _, e := insertValues(c, "type_of_cancer", trimmed[len(cancerPrefix):]); e != nil {
-				return 0, 0, e
-			}
+			_, e := insertValues(c, "type_of_cancer", trimmed[len(cancerPrefix):])
+			return e
 		case strings.HasPrefix(trimmed, genomePrefix):
-			if _, e := insertValues(c, "reference_genome", trimmed[len(genomePrefix):]); e != nil {
-				return 0, 0, e
-			}
+			_, e := insertValues(c, "reference_genome", trimmed[len(genomePrefix):])
+			return e
 		case strings.HasPrefix(trimmed, rggPrefix):
-			if _, e := insertValues(c, "reference_genome_gene", trimmed[len(rggPrefix):]); e != nil {
-				return 0, 0, e
+			_, e := insertValues(c, "reference_genome_gene", trimmed[len(rggPrefix):])
+			return e
+		}
+		return nil
+	})
+	if err != nil {
+		return 0, 0, err
+	}
+	return geneRows, aliasRows, nil
+}
+
+// readLines calls visit with each line of r, line end removed. A read error
+// other than the end of the input is returned, and a line cut short by it is
+// not visited. mysqldump lines can be many MB; ReadString grows as needed.
+func readLines(r *bufio.Reader, visit func(line string) error) error {
+	for {
+		line, err := r.ReadString('\n')
+		if err != nil && !errors.Is(err, io.EOF) {
+			return fmt.Errorf("reading seed: %w", err)
+		}
+		if line != "" {
+			if e := visit(strings.TrimRight(line, "\r\n")); e != nil {
+				return e
 			}
 		}
 		if err != nil {
-			break
+			return nil
 		}
 	}
-	return geneRows, aliasRows, nil
+}
+
+// validateGzip reads the whole gzip file, which checks its framing and
+// checksum.
+func validateGzip(path string) error {
+	f, err := os.Open(path)
+	if err != nil {
+		return err
+	}
+	defer f.Close()
+	gz, err := gzip.NewReader(f)
+	if err != nil {
+		return fmt.Errorf("opening seed gzip: %w", err)
+	}
+	defer gz.Close()
+	if _, err := io.Copy(io.Discard, gz); err != nil {
+		return fmt.Errorf("seed gzip is damaged: %w", err)
+	}
+	return nil
 }
 
 func insertValues(c *ch.Client, table, body string) (uint64, error) {

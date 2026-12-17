@@ -6,6 +6,8 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+
+	"github.com/cbioportal/cbioportal-go/internal/parser"
 )
 
 // checker is one kind of data file check. Its methods are the steps of
@@ -39,7 +41,7 @@ type base struct {
 }
 
 func newBase(v *validator, m *meta) *base {
-	path := joinPath(v.dir, m.values["data_filename"])
+	path := studyPath(v.dir, m.values["data_filename"])
 	return &base{v: v, meta: m, path: path, short: filepath.Base(path), at: inFile(path), requireOrder: true}
 }
 
@@ -159,6 +161,16 @@ func joinPath(dir, name string) string {
 		return dir + name
 	}
 	return dir + "/" + name
+}
+
+// studyPath is joinPath for a file name read from a study file: a name that
+// is absolute, climbs out of dir or leads out of it through a symbolic link
+// gives a path that cannot be opened, so the file is reported as unreadable.
+func studyPath(dir, name string) string {
+	if p, err := parser.ConfinedPath(dir, name); err == nil {
+		return p
+	}
+	return joinPath(dir, "\x00"+filepath.Base(name))
 }
 
 // splitTabs splits a line on tabs into fields that point into the line.

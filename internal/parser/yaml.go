@@ -67,40 +67,76 @@ func ParseYAML(text string) (any, error) {
 	return yamlValue(root)
 }
 
-// yamlValue converts a parsed YAML node as ParseYAML does.
+// Limits on the size and depth of the value a YAML document may expand to,
+// which aliases can make far larger than the document.
+const (
+	maxYAMLNodes = 1 << 20
+	maxYAMLDepth = 200
+)
+
+// yamlValue converts a parsed YAML node as ParseYAML does. It fails on an
+// alias that contains itself, on nesting deeper than maxYAMLDepth and on a
+// value of more than maxYAMLNodes nodes, aliases counted each time they are
+// followed.
 func yamlValue(n *yaml.Node) (any, error) {
+	c := &yamlConverter{active: map[*yaml.Node]bool{}}
+	return c.value(n, 0)
+}
+
+type yamlConverter struct {
+	nodes  int
+	active map[*yaml.Node]bool // the collections being converted
+}
+
+func (c *yamlConverter) value(n *yaml.Node, depth int) (any, error) {
+	c.nodes++
+	if c.nodes > maxYAMLNodes {
+		return nil, fmt.Errorf("yaml line %d: the document expands to more than %d nodes", n.Line, maxYAMLNodes)
+	}
+	if depth > maxYAMLDepth {
+		return nil, fmt.Errorf("yaml line %d: nested deeper than %d levels", n.Line, maxYAMLDepth)
+	}
 	switch n.Kind {
 	case yaml.DocumentNode:
 		if len(n.Content) == 0 {
 			return nil, nil
 		}
-		return yamlValue(n.Content[0])
+		return c.value(n.Content[0], depth)
 	case yaml.AliasNode:
-		return yamlValue(n.Alias)
-	case yaml.MappingNode:
+		if n.Alias == nil {
+			return nil, fmt.Errorf("yaml line %d: alias without an anchor", n.Line)
+		}
+		return c.value(n.Alias, depth+1)
+	case yaml.MappingNode, yaml.SequenceNode:
+		if c.active[n] {
+			return nil, fmt.Errorf("yaml line %d: an alias refers to the collection that contains it", n.Line)
+		}
+		c.active[n] = true
+		defer delete(c.active, n)
+		if n.Kind == yaml.SequenceNode {
+			s := make([]any, 0, len(n.Content))
+			for _, child := range n.Content {
+				v, err := c.value(child, depth+1)
+				if err != nil {
+					return nil, err
+				}
+				s = append(s, v)
+			}
+			return s, nil
+		}
 		m := make(YAMLMap, 0, len(n.Content)/2)
 		for i := 0; i+1 < len(n.Content); i += 2 {
 			k, v := n.Content[i], n.Content[i+1]
 			if k.Kind != yaml.ScalarNode {
 				return nil, fmt.Errorf("yaml line %d: unsupported mapping key", k.Line)
 			}
-			val, err := yamlValue(v)
+			val, err := c.value(v, depth+1)
 			if err != nil {
 				return nil, err
 			}
 			m = append(m, YAMLEntry{Key: k.Value, Value: val})
 		}
 		return m, nil
-	case yaml.SequenceNode:
-		s := make([]any, 0, len(n.Content))
-		for _, c := range n.Content {
-			v, err := yamlValue(c)
-			if err != nil {
-				return nil, err
-			}
-			s = append(s, v)
-		}
-		return s, nil
 	case yaml.ScalarNode:
 		return yamlScalar(n), nil
 	}

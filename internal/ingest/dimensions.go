@@ -221,6 +221,10 @@ func ingestProfileSamples(c *ch.Client, s *parser.Study) error {
 		strings.NewReader(b.String()))
 }
 
+// rawField makes a value safe as one field of a TabSeparatedRaw row: tabs and
+// line ends, which would shift the columns, become spaces.
+var rawField = strings.NewReplacer("\t", " ", "\n", " ", "\r", " ")
+
 func ensureGenePanelTable(c *ch.Client) error {
 	err := c.EnsureTable("gene_panel", fmt.Sprintf(
 		"CREATE TABLE IF NOT EXISTS `%s`.gene_panel (study_id String, gene_panel_id String, description String, hugo_symbol String) ENGINE = MergeTree ORDER BY (study_id, gene_panel_id)",
@@ -235,11 +239,11 @@ func ingestPanelFile(c *ch.Client, studyID, path string) (int, error) {
 	if err != nil {
 		return 0, err
 	}
-	panelID := meta.Get("stable_id")
+	panelID := rawField.Replace(meta.Get("stable_id"))
 	if panelID == "" {
 		return 0, nil
 	}
-	desc := meta.Get("description")
+	desc := rawField.Replace(meta.Get("description"))
 	genes := strings.Fields(meta.Get("gene_list"))
 	if len(genes) == 0 {
 		return 0, nil
@@ -337,7 +341,7 @@ func ingestCaseLists(c *ch.Client, s *parser.Study) error {
 	var rows strings.Builder
 	if entries, err := os.ReadDir(dir); err == nil { // no case_lists dir is fine
 		seq := parser.DirOrder(dir)
-		clean := strings.NewReplacer("\t", " ", "\n", " ", "\r", " ")
+		clean := rawField
 		for _, e := range entries {
 			if !strings.HasSuffix(e.Name(), ".txt") {
 				continue
@@ -346,18 +350,18 @@ func ingestCaseLists(c *ch.Client, s *parser.Study) error {
 			if err != nil {
 				return err
 			}
-			listID := meta.Get("stable_id")
+			listID := clean.Replace(meta.Get("stable_id"))
 			if listID == "" {
 				continue
 			}
 			listSeq[listID] = seq[e.Name()]
 			for _, s2 := range strings.FieldsFunc(meta.Get("case_list_ids"), func(r rune) bool { return r == '\t' }) {
-				s2 = parser.SampleID(strings.TrimSpace(s2))
+				s2 = clean.Replace(parser.SampleID(strings.TrimSpace(s2)))
 				if s2 == "" {
 					continue
 				}
 				fmt.Fprintf(&rows, "%s\t%s\t%s\t%s\t%s\t%s\n",
-					s.StudyID, listID, meta.Get("case_list_category"),
+					s.StudyID, listID, clean.Replace(meta.Get("case_list_category")),
 					clean.Replace(meta.Get("case_list_name")), clean.Replace(meta.Get("case_list_description")), s2)
 			}
 		}
@@ -413,8 +417,16 @@ func ingestClinicalMeta(c *ch.Client, s *parser.Study) error {
 	if err := c.DeleteWhere(table, fmt.Sprintf("study_id = '%s'", ch.SQLLit(s.StudyID))); err != nil {
 		return err
 	}
+	if err := c.EnsureTable(clinicalColumnTable, fmt.Sprintf(
+		"CREATE TABLE IF NOT EXISTS `%s`.`%s` (study_id String, table_name String, col String, attr_id String) ENGINE = MergeTree ORDER BY (study_id, table_name, col)",
+		c.Database(), clinicalColumnTable)); err != nil {
+		return err
+	}
+	if err := c.DeleteWhere(clinicalColumnTable, fmt.Sprintf("study_id = '%s'", ch.SQLLit(s.StudyID))); err != nil {
+		return err
+	}
 
-	clean := strings.NewReplacer("\t", " ", "\n", " ", "\r", " ")
+	clean := rawField
 	for i := range s.Files {
 		f := &s.Files[i]
 		var patientDefault bool
@@ -433,8 +445,9 @@ func ingestClinicalMeta(c *ch.Client, s *parser.Study) error {
 		if len(attrs) == 0 {
 			continue
 		}
-		var b strings.Builder
+		var b, cols strings.Builder
 		for _, a := range attrs {
+			fmt.Fprintf(&cols, "%s\t%s\t%s\t%s\n", clean.Replace(s.StudyID), f.StageSlug, a.Column, clean.Replace(a.AttrID))
 			pa := 0
 			if a.PatientAttribute {
 				pa = 1
@@ -448,9 +461,19 @@ func ingestClinicalMeta(c *ch.Client, s *parser.Study) error {
 			strings.NewReader(b.String())); err != nil {
 			return err
 		}
+		if err := c.InsertStream(
+			fmt.Sprintf("INSERT INTO `%s`.`%s` FORMAT TabSeparatedRaw", c.Database(), clinicalColumnTable),
+			strings.NewReader(cols.String())); err != nil {
+			return err
+		}
 	}
 	return nil
 }
+
+// clinicalColumnTable maps each clinical attribute to the staging column of
+// its clinical file's table that holds its values; the transform reads it to
+// restore the attribute id, which the sanitized column name loses.
+const clinicalColumnTable = "clinical_attribute_column"
 
 // ingestSegFiles records each segment file's meta fields (seg_file), which
 // cbioportal-core keeps in copy_number_seg_file.

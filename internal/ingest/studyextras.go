@@ -3,7 +3,6 @@ package ingest
 import (
 	"bufio"
 	"fmt"
-	"path/filepath"
 	"strconv"
 	"strings"
 
@@ -28,7 +27,11 @@ func ingestStudyTags(c *ch.Client, s *parser.Study) error {
 	if name == "" {
 		return nil
 	}
-	tags, err := parser.ReadYAMLAsJSON(filepath.Join(s.Dir, name))
+	path, err := parser.ConfinedPath(s.Dir, name)
+	if err != nil {
+		return fmt.Errorf("tags_file: %w", err)
+	}
+	tags, err := parser.ReadYAMLAsJSON(path)
 	if err != nil {
 		return err
 	}

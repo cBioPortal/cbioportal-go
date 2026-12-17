@@ -92,18 +92,29 @@ func SanitizeIdent(raw string) string {
 	return ident
 }
 
-// SanitizeColumns sanitizes a header's columns, disambiguating collisions.
+// ReservedColumns are the columns ingest adds to every staging row: the
+// provenance, the file number and the row number. A data column never takes
+// one of these names.
+var ReservedColumns = []string{"study_id", "source_file", "alteration_type", "datatype", "profile_stable_id",
+	"file_num", "row_num"}
+
+// SanitizeColumns sanitizes a header's columns into distinct names that
+// differ from ReservedColumns: a name already taken gets the first free
+// suffix `_2`, `_3`, ...
 func SanitizeColumns(columns []string) []string {
-	seen := map[string]int{}
+	used := make(map[string]bool, len(columns)+len(ReservedColumns))
+	for _, r := range ReservedColumns {
+		used[r] = true
+	}
 	out := make([]string, 0, len(columns))
 	for _, c := range columns {
 		base := SanitizeIdent(c)
-		seen[base]++
-		if seen[base] == 1 {
-			out = append(out, base)
-		} else {
-			out = append(out, fmt.Sprintf("%s_%d", base, seen[base]))
+		name := base
+		for n := 2; used[name]; n++ {
+			name = fmt.Sprintf("%s_%d", base, n)
 		}
+		used[name] = true
+		out = append(out, name)
 	}
 	return out
 }

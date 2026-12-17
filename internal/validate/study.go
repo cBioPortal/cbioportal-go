@@ -248,7 +248,7 @@ func (v *validator) metaFiles() (byType map[string][]dataFile, caseLists map[str
 				}
 			}
 			if t, ok := m.get("tags_file"); ok {
-				tags = joinPath(v.dir, t)
+				tags = studyPath(v.dir, t)
 			}
 		}
 		df := dataFile{meta: m}

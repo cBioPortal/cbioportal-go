@@ -152,6 +152,51 @@ func missingDataFile(metaPath, dataName string) string {
 // in place of a data file until git lfs pull fetches it.
 const lfsPointer = "version https://git-lfs.github.com/spec/"
 
+// ConfinedPath joins a file name that study files give to the study
+// directory dir. It fails when the name is absolute, climbs out of dir with
+// "..", or reaches a file outside dir through a symbolic link.
+func ConfinedPath(dir, name string) (string, error) {
+	outside := func() (string, error) {
+		return "", fmt.Errorf("%q is outside the study directory", name)
+	}
+	if name == "" || filepath.IsAbs(name) || strings.HasPrefix(name, "/") || strings.HasPrefix(name, `\`) {
+		return outside()
+	}
+	path := filepath.Join(dir, name)
+	if !within(dir, path) {
+		return outside()
+	}
+	realDir, err := filepath.EvalSymlinks(dir)
+	if err != nil {
+		return "", err
+	}
+	realPath, err := filepath.EvalSymlinks(path)
+	if err != nil {
+		// A file that does not exist cannot be read, so it leaks nothing.
+		return path, nil
+	}
+	if !within(realDir, realPath) {
+		return outside()
+	}
+	return path, nil
+}
+
+// within reports whether path is dir or lies under it.
+func within(dir, path string) bool {
+	rel, err := filepath.Rel(dir, path)
+	return err == nil && rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator))
+}
+
+// studyDataFile is the path of the data file a meta file names, or the
+// warning for a file that is outside the study, missing or not fetched.
+func studyDataFile(dir, metaPath, dataName string) (string, string) {
+	path, err := ConfinedPath(dir, dataName)
+	if err != nil {
+		return "", fmt.Sprintf("%s names the data file %s, which is outside the study directory; it was left out", filepath.Base(metaPath), dataName)
+	}
+	return path, unreadableDataFile(metaPath, path, dataName)
+}
+
 // unreadableDataFile is the warning for a data file that is missing, or
 // is only a Git LFS pointer; "" when the file can be imported.
 func unreadableDataFile(metaPath, dataPath, dataName string) string {
@@ -246,8 +291,8 @@ func Scan(dir string) (*Study, error) {
 		if rt := meta.Get("resource_type"); at == "" && rt != "" && dataName != "" {
 			// Resource files (meta_resource_*) carry resource_type instead of
 			// genetic_alteration_type/datatype.
-			dataPath := filepath.Join(dir, dataName)
-			if w := unreadableDataFile(mp, dataPath, dataName); w != "" {
+			dataPath, w := studyDataFile(dir, mp, dataName)
+			if w != "" {
 				s.Warnings = append(s.Warnings, w)
 			} else {
 				s.Files = append(s.Files, DataFile{
@@ -260,8 +305,8 @@ func Scan(dir string) (*Study, error) {
 		if at == "" || dt == "" || dataName == "" {
 			continue
 		}
-		dataPath := filepath.Join(dir, dataName)
-		if w := unreadableDataFile(mp, dataPath, dataName); w != "" {
+		dataPath, w := studyDataFile(dir, mp, dataName)
+		if w != "" {
 			s.Warnings = append(s.Warnings, w)
 			continue
 		}

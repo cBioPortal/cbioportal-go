@@ -87,6 +87,16 @@ func LoadGenesets(c *ch.Client, gmtPath, suppPath, version, hierarchyPath string
 		}
 	}
 
+	// The hierarchy is checked against the gene sets before any table is
+	// emptied.
+	var nodes, leaves string
+	if tree != nil {
+		var err error
+		if nodes, leaves, err = hierarchyTuples(tree, byID, &st); err != nil {
+			return st, err
+		}
+	}
+
 	ddls := []string{
 		"CREATE TABLE IF NOT EXISTS `%s`.geneset (id Int64, external_id String, name String, description String, ref_link String) ENGINE = MergeTree ORDER BY id",
 		"CREATE TABLE IF NOT EXISTS `%s`.geneset_gene (geneset_id Int64, entrez_gene_id Int64) ENGINE = MergeTree ORDER BY (geneset_id, entrez_gene_id)",
@@ -133,45 +143,51 @@ func LoadGenesets(c *ch.Client, gmtPath, suppPath, version, hierarchyPath string
 	}
 
 	if tree != nil {
-		var nodes, leaves strings.Builder
-		next := 1
-		var walk func(n *yamlNode, parent int) error
-		walk = func(n *yamlNode, parent int) error {
-			for _, e := range n.entries {
-				if e.key == "Gene sets" {
-					for _, name := range e.list {
-						i, ok := byID[name]
-						if !ok {
-							return fmt.Errorf("gene set %q of the hierarchy is not in the gene set file", name)
-						}
-						fmt.Fprintf(&leaves, "(%d,%d)", parent, i+1)
-						st.Leaves++
-					}
-					continue
-				}
-				id := next
-				next++
-				fmt.Fprintf(&nodes, "(%d,%s,%d)", id, sqlString(e.key), parent)
-				st.Nodes++
-				if e.child != nil {
-					if err := walk(e.child, id); err != nil {
-						return err
-					}
-				}
-			}
-			return nil
-		}
-		if err := walk(tree, 0); err != nil {
+		if err := insertTuples(c, "geneset_hierarchy_node", nodes); err != nil {
 			return st, err
 		}
-		if err := insertTuples(c, "geneset_hierarchy_node", nodes.String()); err != nil {
-			return st, err
-		}
-		if err := insertTuples(c, "geneset_hierarchy_leaf", leaves.String()); err != nil {
+		if err := insertTuples(c, "geneset_hierarchy_leaf", leaves); err != nil {
 			return st, err
 		}
 	}
 	return st, nil
+}
+
+// hierarchyTuples returns the VALUES tuples of the hierarchy's nodes and
+// leaves, counting them in st. byID maps a gene set's id to its index.
+func hierarchyTuples(tree *yamlNode, byID map[string]int, st *GenesetStats) (nodes, leaves string, err error) {
+	var nb, lb strings.Builder
+	next := 1
+	var walk func(n *yamlNode, parent int) error
+	walk = func(n *yamlNode, parent int) error {
+		for _, e := range n.entries {
+			if e.key == "Gene sets" {
+				for _, name := range e.list {
+					i, ok := byID[name]
+					if !ok {
+						return fmt.Errorf("gene set %q of the hierarchy is not in the gene set file", name)
+					}
+					fmt.Fprintf(&lb, "(%d,%d)", parent, i+1)
+					st.Leaves++
+				}
+				continue
+			}
+			id := next
+			next++
+			fmt.Fprintf(&nb, "(%d,%s,%d)", id, sqlString(e.key), parent)
+			st.Nodes++
+			if e.child != nil {
+				if err := walk(e.child, id); err != nil {
+					return err
+				}
+			}
+		}
+		return nil
+	}
+	if err := walk(tree, 0); err != nil {
+		return "", "", err
+	}
+	return nb.String(), lb.String(), nil
 }
 
 func eachLine(path string, fn func(string) error) error {

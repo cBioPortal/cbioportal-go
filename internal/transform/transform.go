@@ -15,6 +15,7 @@
 package transform
 
 import (
+	"encoding/json"
 	"errors"
 	"fmt"
 	"slices"
@@ -560,7 +561,11 @@ func swapSnapshots(c *client, db string, names []string) error {
 func namespaceColumnsExpr(c *client, rawDB string, has map[string]bool, tablePrefix string) string {
 	// The importer's namespace parser collects the namespaces, and each
 	// namespace's columns, in HashMaps: the stored JSON has their order.
-	names := javaorder.HashMapOrder(distinctNamespaces(c, rawDB))
+	return namespaceColumnsSQL(javaorder.HashMapOrder(distinctNamespaces(c, rawDB)), rawDB, has, tablePrefix)
+}
+
+// namespaceColumnsSQL is namespaceColumnsExpr for already ordered namespace names.
+func namespaceColumnsSQL(names []string, rawDB string, has map[string]bool, tablePrefix string) string {
 	var frags []string
 	for _, name := range names {
 		// ASCN columns populate Mutation.alleleSpecificCopyNumber instead.
@@ -581,17 +586,17 @@ func namespaceColumnsExpr(c *client, rawDB string, has map[string]bool, tablePre
 			// null, which the API leaves out.
 			v := tablePrefix + prefix + sub
 			subCols = append(subCols, fmt.Sprintf(
-				`if(%[2]s = '', '', concat('"%[1]s":', if(match(%[2]s, '^-?[0-9]+(\\.[0-9]+)?([eE][-+]?[0-9]+)?$'), %[2]s, toJSONString(%[2]s))))`, sub, v))
+				`if(%[2]s = '', '', concat('"%[1]s":', if(match(%[2]s, '^-?(0|[1-9][0-9]*)(\\.[0-9]+)?([eE][-+]?[0-9]+)?$'), %[2]s, toJSONString(%[2]s))))`, sub, v))
 		}
 		if len(subCols) == 0 {
 			continue
 		}
 		// Every record of a profile declaring the namespace carries it, empty
 		// when the record has no value for any of its columns.
-		obj := fmt.Sprintf(`concat('"%s":{', arrayStringConcat(arrayFilter(x -> x != '', [%s]), ','), '}')`,
-			name, strings.Join(subCols, ", "))
+		obj := fmt.Sprintf(`concat('%s:{', arrayStringConcat(arrayFilter(x -> x != '', [%s]), ','), '}')`,
+			ch.SQLLit(jsonString(name)), strings.Join(subCols, ", "))
 		declares := fmt.Sprintf("(%[1]sstudy_id, %[1]sprofile_stable_id) IN (SELECT study_id, profile_stable_id FROM `%[2]s`.genetic_profile "+
-			"WHERE has(arrayMap(x -> lower(trimBoth(x)), splitByChar(',', namespaces)), '%[3]s'))", tablePrefix, rawDB, strings.ToLower(name))
+			"WHERE has(arrayMap(x -> lower(trimBoth(x)), splitByChar(',', namespaces)), '%[3]s'))", tablePrefix, rawDB, ch.SQLLit(strings.ToLower(name)))
 		frags = append(frags, fmt.Sprintf("if(%s, %s, '')", declares, obj))
 	}
 	if len(frags) == 0 {
@@ -599,6 +604,12 @@ func namespaceColumnsExpr(c *client, rawDB string, has map[string]bool, tablePre
 	}
 	return fmt.Sprintf("concat('{', arrayStringConcat(arrayFilter(x -> x != '', [%s]), ','), '}')",
 		strings.Join(frags, ", "))
+}
+
+// jsonString returns s as a JSON string literal, quotes included.
+func jsonString(s string) string {
+	b, _ := json.Marshal(s)
+	return string(b)
 }
 
 // distinctNamespaces returns the distinct namespace names declared across all
@@ -858,7 +869,7 @@ func clinicalLongSQL(c *client, rawDB, srcTable, idCol string) (string, error) {
 			idCol, idCol, value, rawDB, srcTable, strings.Join(pairs, ", "), missingClinicalValue("kv.2"))
 	}
 	if len(names) > 0 {
-		renames, err := attrIDRenames(c, rawDB)
+		renames, err := attrIDRenames(c, rawDB, srcTable)
 		if err != nil {
 			return "", err
 		}
@@ -887,30 +898,53 @@ func clinicalRowsTable(c *client, table string) (string, error) {
 }
 
 // attrIDRenames selects (study_id, col, attr_id) for the clinical attributes
-// whose id is not the upper-cased name of their staging column, e.g.
-// "BMI>25" (column bmi_25) or "1P19Q_STATUS" (column _1p19q_status): the
-// importer keeps the header's id as written. Empty when there are none.
-func attrIDRenames(c *client, rawDB string) (string, error) {
+// of a staging table whose id is not the upper-cased name of their staging
+// column, e.g. "BMI>25" (column bmi_25) or "1P19Q_STATUS" (column
+// _1p19q_status): the importer keeps the header's id as written. The column
+// is the one ingest assigned (clinical_attribute_column); a study staged
+// without that record is mapped by sanitizing the id. Empty when there are none.
+func attrIDRenames(c *client, rawDB, srcTable string) (string, error) {
 	if ok, _ := c.TableExists("clinical_attribute_meta"); !ok {
 		return "", nil
 	}
-	text, err := c.Execute(fmt.Sprintf(
-		"SELECT DISTINCT study_id, attr_id FROM `%s`.clinical_attribute_meta ORDER BY study_id, attr_id FORMAT TabSeparated", rawDB))
+	query := "SELECT DISTINCT study_id, attr_id, '' FROM `%[1]s`.clinical_attribute_meta ORDER BY study_id, attr_id FORMAT TabSeparated"
+	if assigned, _ := c.TableExists("clinical_attribute_column"); assigned {
+		query = "SELECT study_id, attr_id, col FROM (" +
+			"SELECT study_id, attr_id, upper(col) AS col FROM `%[1]s`.clinical_attribute_column WHERE table_name = '" + ch.SQLLit(srcTable) + "' " +
+			"UNION ALL SELECT DISTINCT study_id, attr_id, '' AS col FROM `%[1]s`.clinical_attribute_meta " +
+			"WHERE study_id NOT IN (SELECT study_id FROM `%[1]s`.clinical_attribute_column)) " +
+			"ORDER BY study_id, col, attr_id FORMAT TabSeparated"
+	}
+	text, err := c.Execute(fmt.Sprintf(query, rawDB))
 	if err != nil {
 		return "", err
 	}
+	return attrIDRenameRows(text), nil
+}
+
+// attrIDRenameRows builds the rename SELECTs from tab-separated
+// (study_id, attr_id, column) lines; an empty column is derived from the
+// id. One attribute per (study, column) is kept.
+func attrIDRenameRows(text string) string {
 	var rows []string
-	for line := range strings.SplitSeq(strings.TrimSpace(text), "\n") {
-		study, attr, ok := strings.Cut(line, "\t")
-		if !ok {
+	seen := map[[2]string]bool{}
+	for line := range strings.SplitSeq(strings.TrimRight(text, "\r\n"), "\n") {
+		f := strings.Split(line, "\t")
+		if len(f) != 3 {
 			continue
 		}
-		if col := strings.ToUpper(parser.SanitizeIdent(attr)); col != attr {
-			rows = append(rows, fmt.Sprintf("SELECT '%s' AS study_id, '%s' AS col, '%s' AS attr_id",
-				ch.SQLLit(study), ch.SQLLit(col), ch.SQLLit(attr)))
+		study, attr, col := f[0], f[1], f[2]
+		if col == "" {
+			col = strings.ToUpper(parser.SanitizeIdent(attr))
 		}
+		if col == attr || seen[[2]string{study, col}] {
+			continue
+		}
+		seen[[2]string{study, col}] = true
+		rows = append(rows, fmt.Sprintf("SELECT '%s' AS study_id, '%s' AS col, '%s' AS attr_id",
+			ch.SQLLit(study), ch.SQLLit(col), ch.SQLLit(attr)))
 	}
-	return strings.Join(rows, " UNION ALL "), nil
+	return strings.Join(rows, " UNION ALL ")
 }
 
 // molecularProfileSQL builds the molecular profiles from the staged meta

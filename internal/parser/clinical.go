@@ -9,6 +9,7 @@ import (
 // `#`-prefixed header rows.
 type ClinicalAttrMeta struct {
 	AttrID           string
+	Column           string // the staging column holding the attribute's values
 	DisplayName      string
 	Description      string
 	Datatype         string
@@ -59,6 +60,11 @@ func ParseAttributeMeta(path string, patientDefault bool) ([]ClinicalAttrMeta, e
 	get := func(row, col int) string { return strings.TrimSpace(raw(row, col)) }
 	hasTypes := len(metaRows) >= 5
 
+	trimmed := make([]string, len(header))
+	for i, h := range header {
+		trimmed[i] = strings.TrimSpace(h)
+	}
+	columns := SanitizeColumns(trimmed)
 	var out []ClinicalAttrMeta
 	for i, rawID := range header {
 		attrID := strings.ToUpper(strings.TrimSpace(rawID))
@@ -71,6 +77,7 @@ func ParseAttributeMeta(path string, patientDefault bool) ([]ClinicalAttrMeta, e
 		}
 		out = append(out, ClinicalAttrMeta{
 			AttrID:           attrID,
+			Column:           columns[i],
 			DisplayName:      displayName(raw(0, i), attrID),
 			Description:      raw(1, i),
 			Datatype:         firstNonEmpty(get(2, i), "STRING"),
