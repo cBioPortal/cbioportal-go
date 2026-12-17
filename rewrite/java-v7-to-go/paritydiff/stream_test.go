@@ -40,6 +40,8 @@ func TestCompareStreamMatchesWhole(t *testing.T) {
 		{"ignore and null", `[{"id":1,"x":5,"n":null}]`, `[{"id":1,"x":6}]`, ignore},
 		{"unordered keys", `[{"id":"l1","s":["b","a"]}]`, `[{"id":"l1","s":["a","b"]}]`, nested},
 		{"float tolerance", `[0.30000000000000004, 1e-20]`, `[0.3, 0]`, defaultOptions()},
+		{"integers exact", `[{"id":1,"n":1000000},{"id":2,"n":12345678901234567}]`, `[{"id":1,"n":1000001},{"id":2,"n":12345678901234568}]`, defaultOptions()},
+		{"integer and float", `[{"id":1,"n":1000000}]`, `[{"id":1,"n":1000000.0}]`, defaultOptions()},
 		{"scalars", `[1,"a",null,true]`, `[1,"b",null,false]`, defaultOptions()},
 		{"empty", `[]`, `[ ]`, defaultOptions()},
 		{"repeats", `[1,1,1,2,3]`, `[3,1,2,2]`, defaultOptions()},

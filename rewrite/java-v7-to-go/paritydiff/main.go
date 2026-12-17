@@ -256,11 +256,18 @@ func (f *fetcher) cachePath(rq request) string {
 	return filepath.Join(f.cacheDir, u.Host, hex.EncodeToString(h[:12])+".json")
 }
 
-func (f *fetcher) get(rq request) (response, error) {
+// get answers rq from the cache when it holds the answer, else from the
+// origin.
+func (f *fetcher) get(rq request) (response, error) { return f.fetch(rq, f.refresh) }
+
+// getFresh asks the origin even when the cache holds an answer.
+func (f *fetcher) getFresh(rq request) (response, error) { return f.fetch(rq, true) }
+
+func (f *fetcher) fetch(rq request, refresh bool) (response, error) {
 	var path string
 	if f.cacheDir != "" {
 		path = f.cachePath(rq)
-		if !f.refresh {
+		if !refresh {
 			if r, ok := readCache(path); ok {
 				return r, nil
 			}
@@ -342,10 +349,17 @@ type result struct {
 	// ReferenceDiffs their first differences.
 	Reference      string   `json:"reference,omitempty"`
 	ReferenceDiffs []string `json:"referenceDiffs,omitempty"`
+
+	// paths are the paths of the differences counted in Count, and
+	// pathsComplete whether they list all of them.
+	paths         []string
+	pathsComplete bool
 }
 
 // selfCheck records how B compares with B' in res, and makes a difference
-// between A and B "nondeterministic" when B and B' differ too.
+// between A and B "nondeterministic" when B and B' differ too, and every
+// path where A and B differ lies at or below a path where B and B' differ.
+// A status mismatch is never made nondeterministic.
 func selfCheck(res result, rq request, rb, rb2 response, errB2 error, opts compareOptions) result {
 	if errB2 != nil {
 		res.Reference, res.ReferenceDiffs = refUnverified, []string{fmt.Sprintf("b': %v", errB2)}
@@ -360,7 +374,7 @@ func selfCheck(res result, rq request, rb, rb2 response, errB2 error, opts compa
 		res.Reference = refUnverified
 	default:
 		res.Reference = refDiffers
-		if res.Outcome == differs || res.Outcome == status {
+		if res.Outcome == differs && res.pathsComplete && self.pathsComplete && pathsWithin(res.paths, self.paths) {
 			res.Outcome = nondeterministic
 		}
 	}
@@ -461,6 +475,7 @@ func compareResponses(rq request, ra, rb response, opts compareOptions) result {
 		}
 	}
 	res.Count, res.Diffs = d.Count, d.Diffs
+	res.paths, res.pathsComplete = d.Paths, d.pathsComplete()
 	switch {
 	case d.Count == 0:
 		res.Outcome = identical
@@ -669,7 +684,7 @@ func main() {
 		}
 		ra.release()
 		if errA == nil && errB == nil && *selfCheckB {
-			rb2, errB2 := fb.get(rq)
+			rb2, errB2 := fb.getFresh(rq)
 			res = selfCheck(res, rq, rb, rb2, errB2, opts)
 			rb2.release()
 		}

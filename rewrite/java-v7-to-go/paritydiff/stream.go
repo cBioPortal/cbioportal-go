@@ -430,6 +430,7 @@ func compareStreamErr(a, b sizedReaderAt, o *compareOptions) (r diffResult, err 
 			}
 		}
 		r.Count += sub.Count
+		r.Paths = append(r.Paths, sub.Paths...)
 		for _, d := range sub.Diffs {
 			if len(r.Diffs) < o.MaxDiffs {
 				r.Diffs = append(r.Diffs, d)

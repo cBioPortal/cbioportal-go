@@ -45,7 +45,7 @@ func TestDecide(t *testing.T) {
 // TestLiveSource pins that the mirror copies the color www serves: an
 // import that finished but was not swapped in is not copied.
 func TestLiveSource(t *testing.T) {
-	notSwapped := liveSource("p_", "green", "complete", "2026-11-24 08:32:30", "blue")
+	notSwapped := liveSource("p_", "green", "complete", "2026-11-24 08:32:30", "blue", "2026-11-20 10:00:00")
 	if notSwapped.DB != "p_blue" || notSwapped.Status != "complete" {
 		t.Fatalf("import not swapped in: %+v, want p_blue", notSwapped)
 	}
@@ -57,12 +57,14 @@ func TestLiveSource(t *testing.T) {
 		build     bool
 		db        string
 	}{
-		{"served copy is of the live color", notSwapped, "blue 2026-11-18 12:00:00", false, "go_green"},
+		{"served copy is of the live color", notSwapped, "blue 2026-11-20 10:00:00 (live)", false, "go_green"},
+		{"served copy is of an earlier build of the live color", notSwapped, "blue 2026-11-18 12:00:00", true, "go_blue"},
+		{"served copy is of an earlier build of the live color, import running", liveSource("p_", "green", "running", "2026-11-24 08:32:30", "blue", "2026-11-20 10:00:00"), "blue 2026-11-01 08:00:00 (live)", true, "go_blue"},
 		{"served copy is of the unswapped import", notSwapped, "green 2026-11-24 08:32:30", true, "go_blue"},
-		{"import into the other color running", liveSource("p_", "green", "running", "2026-11-24 08:32:30", "blue"), "blue 2026-11-18 12:00:00", false, "go_green"},
-		{"swapped in", liveSource("p_", "green", "complete", "2026-11-24 08:32:30", "green"), "blue 2026-11-18 12:00:00", true, "go_blue"},
-		{"swapped in, already built", liveSource("p_", "green", "complete", "2026-11-24 08:32:30", "green"), "green 2026-11-24 08:32:30", false, "go_green"},
-		{"no live color", liveSource("p_", "green", "complete", "2026-11-24 08:32:30", ""), "blue 2026-11-18 12:00:00", true, "go_blue"},
+		{"import into the other color running", liveSource("p_", "green", "running", "2026-11-24 08:32:30", "blue", "2026-11-20 10:00:00"), "blue 2026-11-20 10:00:00 (live)", false, "go_green"},
+		{"swapped in", liveSource("p_", "green", "complete", "2026-11-24 08:32:30", "green", "2026-11-20 10:00:00"), "blue 2026-11-18 12:00:00", true, "go_blue"},
+		{"swapped in, already built", liveSource("p_", "green", "complete", "2026-11-24 08:32:30", "green", "2026-11-20 10:00:00"), "green 2026-11-24 08:32:30", false, "go_green"},
+		{"no live color", liveSource("p_", "green", "complete", "2026-11-24 08:32:30", "", ""), "blue 2026-11-18 12:00:00", true, "go_blue"},
 	}
 	for _, tt := range tests {
 		p := Decide(cfg, tt.src, tt.builtFrom)
@@ -88,8 +90,8 @@ func TestPlanSnapshot(t *testing.T) {
 		{"already built", cfg, Source{Status: "complete", Snapshot: served}, served, served},
 		{"import running", cfg, Source{Status: "running", Snapshot: "blue 2026-11-24 08:32:30"}, served, served},
 		{"import running, nothing recorded", cfg, Source{Status: "running"}, "", ""},
-		{"live color, import not swapped in", cfg, liveSource("p_", "blue", "complete", "2026-11-24 08:32:30", "green"), served, served},
-		{"swap the mirror has not followed", cfg, liveSource("p_", "blue", "complete", "2026-11-24 08:32:30", "blue"), served, "blue 2026-11-24 08:32:30"},
+		{"live color, import not swapped in", cfg, liveSource("p_", "blue", "complete", "2026-11-24 08:32:30", "green", "2026-11-20 10:00:00"), "green 2026-11-20 10:00:00 (live)", "green 2026-11-20 10:00:00 (live)"},
+		{"swap the mirror has not followed", cfg, liveSource("p_", "blue", "complete", "2026-11-24 08:32:30", "blue", "2026-11-20 10:00:00"), served, "blue 2026-11-24 08:32:30"},
 		{"bootstrap", Config{Prefix: "go"}, Source{Status: "complete", Snapshot: served}, "", served},
 		{"fixed source", cfg, Source{Status: "complete", Snapshot: "some_db"}, served, "some_db"},
 		{"fixed target", Config{Prefix: "go", TargetDB: "pr42"}, Source{Status: "complete", Snapshot: served}, "", served},
@@ -108,9 +110,9 @@ func TestPlanSnapshot(t *testing.T) {
 // TestStateEnv pins state.env's format: sourced by sh, its snapshot
 // pasted into a JSON string.
 func TestStateEnv(t *testing.T) {
-	p := Plan{DB: "go_blue", RawDB: "go_blue_raw", RefDB: "go_blue_ref", Snapshot: "green (live; blue import of 2026-11-24 08:32:30 not swapped in)"}
+	p := Plan{DB: "go_blue", RawDB: "go_blue_raw", RefDB: "go_blue_ref", Snapshot: "green 2026-11-20 10:00:00 (live)"}
 	want := "CBIOPORTAL_DB=go_blue\nCBIOPORTAL_RAW_DB=go_blue_raw\nCBIOPORTAL_REF_DB=go_blue_ref\n" +
-		"SOURCE_SNAPSHOT='green (live; blue import of 2026-11-24 08:32:30 not swapped in)'\n"
+		"SOURCE_SNAPSHOT='green 2026-11-20 10:00:00 (live)'\n"
 	if got := stateEnv(p); got != want {
 		t.Errorf("state.env:\n%s\nwant:\n%s", got, want)
 	}

@@ -115,7 +115,6 @@ func nightlyRun(o runOptions) (clean bool, err error) {
 		return false, die("reading %s/results.json: %v", run, err)
 	}
 	c := count(results)
-	bad := c.Bad()
 
 	unexplained := unexplainedNames(results)
 	if err := writeLines(filepath.Join(run, "unexplained.txt"), unexplained); err != nil {
@@ -126,7 +125,7 @@ func nightlyRun(o runOptions) (clean bool, err error) {
 	if err := writeLines(filepath.Join(run, "new.txt"), newNames); err != nil {
 		return false, die("%v", err)
 	}
-	nightLines, streak := nights(readLines(filepath.Join(o.state, "nights.txt")), day, bad == 0)
+	nightLines, streak := nights(readLines(filepath.Join(o.state, "nights.txt")), day, c.night())
 	if err := writeLines(filepath.Join(run, "nights.txt"), nightLines); err != nil {
 		return false, die("%v", err)
 	}
@@ -153,7 +152,7 @@ func nightlyRun(o runOptions) (clean bool, err error) {
 		copyFile(filepath.Join(run, "unexplained.txt"), lastPath)
 		copyFile(filepath.Join(run, "nights.txt"), filepath.Join(o.state, "nights.txt"))
 	}
-	return bad == 0, nil
+	return c.night() == nightClean, nil
 }
 
 // trackIssue posts the night's report as a comment on the tracking issue
@@ -183,6 +182,8 @@ func trackIssue(o runOptions, run, text, day string, c Counts, nightLines []stri
 	issue, closed := o.issue, false
 	if issue == "" {
 		issue, closed = trackingIssue(o.issueRepo)
+	} else {
+		closed = issueClosed(o.issueRepo, issue)
 	}
 	if issue == "" {
 		labels, _ := exec.Command("gh", "label", "list", "-R", o.issueRepo, "--search", issueLabel,
@@ -273,6 +274,12 @@ func trackingIssue(repo string) (issue string, closed bool) {
 	first, _, _ := strings.Cut(strings.TrimSpace(string(out)), "\n")
 	issue, state, _ := strings.Cut(first, " ")
 	return issue, state == "CLOSED"
+}
+
+// issueClosed reports whether an issue is closed.
+func issueClosed(repo, issue string) bool {
+	out, _ := exec.Command("gh", "issue", "view", issue, "-R", repo, "--json", "state", "-q", ".state").Output()
+	return strings.TrimSpace(string(out)) == "CLOSED"
 }
 
 // refreshStatus rewrites the tracking issue's description from nights.txt

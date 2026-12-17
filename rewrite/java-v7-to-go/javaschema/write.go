@@ -29,6 +29,25 @@ type Config struct {
 	Logf  func(format string, a ...any)
 }
 
+// productionPrefix starts the names of production's databases; the Java
+// database is never one of them.
+const productionPrefix = "cbioportal_public_"
+
+// check refuses a Java database that must not be written to: one of go's
+// own databases, a production database, or a system database.
+func (cfg Config) check() error {
+	lower := strings.ToLower(cfg.JavaDB)
+	switch {
+	case cfg.JavaDB == cfg.DB || cfg.JavaDB == cfg.RawDB || cfg.JavaDB == cfg.RefDB:
+		return fmt.Errorf("refusing --java-db %s: it is one of go's own databases (--db, --raw-db, --ref-db)", cfg.JavaDB)
+	case strings.HasPrefix(lower, productionPrefix):
+		return fmt.Errorf("refusing --java-db %s: it is a production database", cfg.JavaDB)
+	case lower == "default" || strings.HasPrefix(lower, "system") || strings.HasPrefix(lower, "information_schema"):
+		return fmt.Errorf("refusing --java-db %s: it is a system database", cfg.JavaDB)
+	}
+	return nil
+}
+
 // Write brings cfg.JavaDB up to date with go's import. A new database gets
 // Java's tables and go's reference data. Then each study go imported since
 // it was last written (or that go no longer has) is deleted, and the
@@ -36,6 +55,9 @@ type Config struct {
 // cbioportal-core fills, numbered on from the ids already used, and their
 // rows of the *_derived tables.
 func Write(cfg Config) error {
+	if err := cfg.check(); err != nil {
+		return err
+	}
 	for {
 		var more bool
 		if err := writePass(cfg, &more); err != nil || !more {
@@ -409,6 +431,9 @@ func (w *writer) plan() (removed, added []string, left int, err error) {
 		"INNER JOIN `%s`.cancer_study r USING study_id FORMAT TabSeparatedRaw", w.cfg.DB, w.cfg.RawDB))
 	if err != nil {
 		return nil, nil, 0, err
+	}
+	if len(goStudies) == 0 {
+		return nil, nil, 0, fmt.Errorf("go's import %s has no studies; refusing to delete the studies of %s", w.cfg.DB, w.cfg.JavaDB)
 	}
 	javaStudies, err := q("SELECT cancer_study_identifier, toString(import_date) FROM cancer_study FORMAT TabSeparatedRaw")
 	if err != nil {

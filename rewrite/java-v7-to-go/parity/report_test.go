@@ -20,8 +20,9 @@ func TestCountsAndResult(t *testing.T) {
 		{Name: "d", Outcome: "identical", Reference: "differs", Retried: true},
 		{Name: "e", Outcome: "identical", Reference: "unverified"},
 	}
+	rs = append(rs, many(minCompared, "identical")...)
 	c := count(rs)
-	if c.All != 5 || c.Identical != 3 || c.Known != 1 || c.Nondeterministic != 1 || c.JavaDiffers != 2 || c.JavaUnverified != 1 || c.Retried != 1 {
+	if c.All != 5+minCompared || c.Identical != 3+minCompared || c.Known != 1 || c.Nondeterministic != 1 || c.JavaDiffers != 2 || c.JavaUnverified != 1 || c.Retried != 1 {
 		t.Errorf("counts %+v", c)
 	}
 	if c.Bad() != 0 || c.Result() != "known" {
@@ -35,8 +36,63 @@ func TestCountsAndResult(t *testing.T) {
 			t.Errorf("%s: bad %d result %q", tt.outcome, c.Bad(), c.Result())
 		}
 	}
-	if got := count(nil).Result(); got != "identical" {
+	if got := count(nil).Result(); got != "incomplete" {
 		t.Errorf("empty: %q", got)
+	}
+}
+
+func many(n int, outcome string) []Result {
+	var rs []Result
+	for i := range n {
+		rs = append(rs, Result{Name: fmt.Sprintf("%s-%d", outcome, i), Outcome: outcome})
+	}
+	return rs
+}
+
+func TestIncompleteNights(t *testing.T) {
+	for _, tt := range []struct {
+		name       string
+		rs         []Result
+		night      string
+		result     string
+		incomplete bool
+	}{
+		{"enough compared", many(1000, "identical"), nightClean, "identical", false},
+		{"nothing sampled", nil, nightIncomplete, "incomplete", true},
+		{"tiny results", many(minCompared-1, "identical"), nightIncomplete, "incomplete", true},
+		{"Java down all night", many(500, "java-failed"), nightIncomplete, "incomplete", true},
+		{"Java down for most", append(many(900, "identical"), many(100, "java-failed")...), nightIncomplete, "incomplete", true},
+		{"a few Java failures", append(many(990, "identical"), many(10, "java-failed")...), nightClean, "Production failed, go worked", false},
+		{"unexplained beats incomplete", append(many(50, "identical"), many(1, "differs")...), nightUnclean, "unexplained diff", true},
+	} {
+		c := count(tt.rs)
+		if got := c.night(); got != tt.night {
+			t.Errorf("%s: night %q, want %q", tt.name, got, tt.night)
+		}
+		if got := c.Result(); got != tt.result {
+			t.Errorf("%s: result %q, want %q", tt.name, got, tt.result)
+		}
+		if got := c.Incomplete() != ""; got != tt.incomplete {
+			t.Errorf("%s: incomplete %v, want %v (%q)", tt.name, got, tt.incomplete, c.Incomplete())
+		}
+	}
+	// An incomplete night breaks the streak.
+	lines, streak := nights([]string{"2026-10-06 clean", "2026-10-07 clean"}, "2026-10-08", nightIncomplete)
+	if streak != 0 || !slices.Contains(lines, "2026-10-08 incomplete") {
+		t.Errorf("streak %d lines %q", streak, lines)
+	}
+	if got := streakTo(append(lines, "2026-10-09 clean"), "2026-10-09"); got != 1 {
+		t.Errorf("streak after an incomplete night: %d", got)
+	}
+	body := statusBody("org/repo", lines, nil, 0, "2026-10-08")
+	if !strings.Contains(body, "| 2026-10-08 | incomplete (too few requests compared) | — |") {
+		t.Errorf("status body:\n%s", body)
+	}
+	rep := report(reportInput{Day: "2026-10-08", Corpus: corpusHead, Results: many(500, "java-failed")})
+	for _, want := range []string{"Result: **incomplete**", "Incomplete: only 0 of 500 requests were compared", "does not count as clean"} {
+		if !strings.Contains(rep, want) {
+			t.Errorf("report lacks %q\n%s", want, rep)
+		}
 	}
 }
 
@@ -56,22 +112,22 @@ func TestUnexplainedAndNew(t *testing.T) {
 
 func TestNights(t *testing.T) {
 	prior := []string{"2026-10-05 clean", "2026-10-06 unclean", "2026-10-07 clean", "2026-10-08 unclean"}
-	lines, streak := nights(prior, "2026-10-08", true)
+	lines, streak := nights(prior, "2026-10-08", nightClean)
 	if want := []string{"2026-10-05 clean", "2026-10-06 unclean", "2026-10-07 clean", "2026-10-08 clean"}; !slices.Equal(lines, want) {
 		t.Errorf("lines %q", lines)
 	}
 	if streak != 2 {
 		t.Errorf("streak %d, want 2 (tonight replaces the earlier record)", streak)
 	}
-	if _, s := nights(prior, "2026-10-08", false); s != 0 {
+	if _, s := nights(prior, "2026-10-08", nightUnclean); s != 0 {
 		t.Errorf("unclean night: streak %d", s)
 	}
 	// A night without a record breaks the streak.
-	if _, s := nights([]string{"2026-10-01 clean"}, "2026-10-03", true); s != 1 {
+	if _, s := nights([]string{"2026-10-01 clean"}, "2026-10-03", nightClean); s != 1 {
 		t.Errorf("gap: streak %d", s)
 	}
 	// Month boundaries count back by calendar day.
-	if _, s := nights([]string{"2026-09-30 clean"}, "2026-10-01", true); s != 2 {
+	if _, s := nights([]string{"2026-09-30 clean"}, "2026-10-01", nightClean); s != 2 {
 		t.Errorf("month boundary: streak %d", s)
 	}
 }
@@ -152,14 +208,14 @@ func TestReport(t *testing.T) {
 		"New since the last run: `fresh`\n",
 		// New requests first.
 		"\n### fresh (new): status a=500 b=200\n\n`POST /api/b`\n\nbody: `{\"x\":1}`\n\n```\n\n```\n\n### old: differs, 2 differences\n\n`GET /api/a`\n\n```\nd1\nd2\nd3\nd4\nd5\n```\n",
-		"## Production failed, go worked\n\nJava answered these with a 5xx, also when sent again; go answered them. They do not count against a clean night, but go's answers are not checked against anything.\n\n### jf: a=200 b=500\n\n`GET /api/e`\n",
+		"## Production failed, go worked\n\nJava answered these with a 5xx, also when sent again; go answered them. They do not count as unexplained, but go's answers are not checked against anything, and a night where more than 2 percent of the requests ended this way is incomplete.\n\n### jf: a=200 b=500\n\n`GET /api/e`\n",
 		"## Java nondeterministic\n\nB answered these differently on its two runs (b, b'); \"also A\" marks those where A differed from B as well.\n\n### nd (also A)\n\n`GET /api/c`\n\n```\nr1\n```\n",
 	} {
 		if !strings.Contains(got, want) {
 			t.Errorf("report lacks %q\n---\n%s", want, got)
 		}
 	}
-	clean := report(reportInput{Day: "2026-10-08", Corpus: corpusHead, Results: rs[:1], Streak: 3})
+	clean := report(reportInput{Day: "2026-10-08", Corpus: corpusHead, Results: many(minCompared, "identical"), Streak: 3})
 	if strings.Contains(clean, "## Unexplained") || strings.Contains(clean, "## Java nondeterministic") || strings.Contains(clean, "## Production failed") || !strings.Contains(clean, "Result: **identical**") {
 		t.Errorf("clean report:\n%s", clean)
 	}

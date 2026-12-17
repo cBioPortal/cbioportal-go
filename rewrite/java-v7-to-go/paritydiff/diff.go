@@ -6,7 +6,9 @@ import (
 	"fmt"
 	"maps"
 	"math"
+	"math/big"
 	"regexp"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -50,6 +52,32 @@ type diffResult struct {
 	// OnlyB then count the elements found on one side only.
 	Lengths      bool
 	OnlyA, OnlyB int
+	// Paths are the paths of the differences found, up to maxPaths; they
+	// are complete when len(Paths) == Count.
+	Paths []string
+}
+
+// maxPaths caps the difference paths kept per comparison.
+const maxPaths = 10000
+
+// pathsComplete reports whether Paths lists every difference.
+func (r diffResult) pathsComplete() bool { return len(r.Paths) == r.Count }
+
+// pathCovered reports whether path is q or lies below it.
+func pathCovered(path, q string) bool {
+	rest, ok := strings.CutPrefix(path, q)
+	return ok && (rest == "" || rest[0] == '.' || rest[0] == '[')
+}
+
+// pathsWithin reports whether every path lies at or below one of the
+// paths in outer.
+func pathsWithin(paths, outer []string) bool {
+	for _, p := range paths {
+		if !slices.ContainsFunc(outer, func(q string) bool { return pathCovered(p, q) }) {
+			return false
+		}
+	}
+	return true
 }
 
 // aInB reports whether the only differences are top-level elements B has
@@ -61,10 +89,13 @@ func (r diffResult) onlyLengths() bool { return r.Lengths && r.Count == 1+r.Only
 
 func (r *diffResult) add(o *compareOptions, path, format string, args ...any) {
 	r.Count++
+	if path == "" {
+		path = "$"
+	}
+	if len(r.Paths) < maxPaths {
+		r.Paths = append(r.Paths, path)
+	}
 	if len(r.Diffs) < o.MaxDiffs {
-		if path == "" {
-			path = "$"
-		}
 		r.Diffs = append(r.Diffs, path+": "+fmt.Sprintf(format, args...))
 	}
 }
@@ -190,8 +221,9 @@ func sortCanonical(a []any) {
 	copy(a, out)
 }
 
-// canonical renders a value with sorted keys and numbers rounded to 9
-// significant digits, so values equal within tolerance usually share a key.
+// canonical renders a value with sorted keys and floats rounded to 9
+// significant digits, so floats equal within tolerance usually share a key.
+// Integers are written exactly.
 func canonical(v any) string {
 	var sb strings.Builder
 	writeCanonical(&sb, v)
@@ -205,8 +237,14 @@ func writeCanonical(sb *strings.Builder, v any) {
 	case bool:
 		sb.WriteString(strconv.FormatBool(t))
 	case json.Number:
-		if f, err := t.Float64(); err == nil {
-			sb.WriteString(strconv.FormatFloat(f, 'g', 9, 64))
+		if i, ok := integerValue(t); ok {
+			sb.WriteString(i.String())
+		} else if f, err := t.Float64(); err == nil {
+			if f == math.Trunc(f) && math.Abs(f) < 1<<53 {
+				sb.WriteString(strconv.FormatFloat(f, 'f', -1, 64))
+			} else {
+				sb.WriteString(strconv.FormatFloat(f, 'g', 9, 64))
+			}
 		} else {
 			sb.WriteString(t.String())
 		}
@@ -249,9 +287,25 @@ func compareJSON(a, b any, o compareOptions) diffResult {
 	return r
 }
 
+// integerValue returns the value of a number written without a fraction
+// or exponent.
+func integerValue(n json.Number) (*big.Int, bool) {
+	if strings.ContainsAny(string(n), ".eE") {
+		return nil, false
+	}
+	return new(big.Int).SetString(string(n), 10)
+}
+
+// numbersEqual compares two numbers: integers exactly, anything else
+// within the tolerances.
 func numbersEqual(x, y json.Number, o *compareOptions) bool {
 	if x == y {
 		return true
+	}
+	if ix, ok := integerValue(x); ok {
+		if iy, ok := integerValue(y); ok {
+			return ix.Cmp(iy) == 0
+		}
 	}
 	fx, ex := x.Float64()
 	fy, ey := y.Float64()
@@ -360,6 +414,7 @@ func walkArray(x, y []any, path string, o *compareOptions, r *diffResult) {
 			return
 		}
 		r.Count += sub.Count
+		r.Paths = append(r.Paths, sub.Paths...)
 		for _, d := range sub.Diffs {
 			if len(r.Diffs) < o.MaxDiffs {
 				r.Diffs = append(r.Diffs, d)

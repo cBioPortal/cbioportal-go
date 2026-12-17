@@ -73,11 +73,63 @@ func count(results []Result) Counts {
 	return c
 }
 
+// A night is incomplete, and not clean, when too few requests were
+// compared or too many were not compared because Production failed.
+const (
+	// maxNotComparedShare is the largest share of a night's requests
+	// that may go uncompared.
+	maxNotComparedShare = 0.02
+	// minCompared is the fewest requests a night must compare.
+	minCompared = 100
+)
+
 // Bad is the number of unexplained requests.
 func (c Counts) Bad() int { return c.Differs + c.Status + c.Error }
 
+// Compared is the number of requests whose answers from both servers were
+// compared.
+func (c Counts) Compared() int {
+	return c.Identical + c.Known + c.Differs + c.Status + c.Nondeterministic
+}
+
+// Incomplete says why the night did not compare enough requests, or is ""
+// when it did.
+func (c Counts) Incomplete() string {
+	switch {
+	case c.Compared() < minCompared:
+		return fmt.Sprintf("only %d of %d requests were compared (at least %d are needed)", c.Compared(), c.All, minCompared)
+	case float64(c.JavaFailed) > maxNotComparedShare*float64(c.All):
+		return fmt.Sprintf("Production failed on %d of %d requests (more than %.0f%% are allowed), so they were not compared",
+			c.JavaFailed, c.All, maxNotComparedShare*100)
+	}
+	return ""
+}
+
+// night is how the night is recorded in nights.txt: "unclean" when
+// something is unexplained, "incomplete" when too little was compared, else
+// "clean".
+func (c Counts) night() string {
+	switch {
+	case c.Bad() > 0:
+		return nightUnclean
+	case c.Incomplete() != "":
+		return nightIncomplete
+	}
+	return nightClean
+}
+
+// Night results, as nights.txt records them.
+const (
+	nightClean      = "clean"
+	nightUnclean    = "unclean"
+	nightIncomplete = "incomplete"
+)
+
 // Result names the night's worst outcome.
 func (c Counts) Result() string {
+	if c.Bad() == 0 && c.Incomplete() != "" {
+		return "incomplete"
+	}
 	switch {
 	case c.Differs > 0:
 		return "unexplained diff"
@@ -120,14 +172,10 @@ func newSince(last, current []string) []string {
 	return out
 }
 
-// nights records tonight in the "<date> clean|unclean" lines of nights.txt
+// nights records tonight (night: nightClean, …) in the "<date> clean|unclean|incomplete" lines of nights.txt
 // (replacing an earlier record of the same date) and returns the sorted
 // lines and the clean nights in a row up to tonight.
-func nights(lines []string, day string, clean bool) ([]string, int) {
-	night := "unclean"
-	if clean {
-		night = "clean"
-	}
+func nights(lines []string, day, night string) ([]string, int) {
 	var out []string
 	for _, l := range lines {
 		if l != "" && !strings.HasPrefix(l, day+" ") {
@@ -198,6 +246,10 @@ func report(in reportInput) string {
 	p("")
 	p("Result: **%s** (%d unexplained of %d requests, %d new since the last run)", c.Result(), bad, c.All, len(in.New))
 	p("")
+	if why := c.Incomplete(); why != "" {
+		p("Incomplete: %s. The night does not count as clean.", why)
+		p("")
+	}
 	p("Clean nights in a row: **%d** (go/no-go for www.cbioportal.org: %d)", in.Streak, goal)
 	p("")
 	unverified := ""
@@ -303,7 +355,7 @@ func report(in reportInput) string {
 		p("")
 		p("## Production failed, go worked")
 		p("")
-		p("Java answered these with a 5xx, also when sent again; go answered them. They do not count against a clean night, but go's answers are not checked against anything.")
+		p("Java answered these with a 5xx, also when sent again; go answered them. They do not count as unexplained, but go's answers are not checked against anything, and a night where more than 2 percent of the requests ended this way is incomplete.")
 		var rs []Result
 		for _, r := range in.Results {
 			if r.Outcome == "java-failed" {
@@ -392,8 +444,11 @@ func statusBody(repo string, nightLines []string, links map[string]string, strea
 	for i := len(recent) - 1; i >= 0; i-- {
 		d, result, _ := strings.Cut(recent[i], " ")
 		mark := "unexplained differences"
-		if result == "clean" {
+		switch result {
+		case nightClean:
 			mark = "clean"
+		case nightIncomplete:
+			mark = "incomplete (too few requests compared)"
 		}
 		link := "—"
 		if u := links[d]; u != "" {

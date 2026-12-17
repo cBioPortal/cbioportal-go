@@ -305,7 +305,7 @@ of that color it is:
 | Value | Meaning |
 | --- | --- |
 | `green 2026-11-24 08:32:30` | go serves green's import that finished at that time (UTC). |
-| `green (live; blue import of 2026-11-24 08:32:30 not swapped in)` | go serves green. An import into blue finished, but www was not switched to it. |
+| `green 2026-11-20 06:10:00 (live)` | go serves green. An import into blue finished, but www was not switched to it. The time is when green's tables last changed (UTC), so a later import into green is copied again. |
 | a database name | someone ran the mirror by hand with a fixed `SRC_DB`. |
 | empty | the served copy has no record of its import. |
 

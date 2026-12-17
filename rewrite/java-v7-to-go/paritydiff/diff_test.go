@@ -34,7 +34,11 @@ func TestSelfCheck(t *testing.T) {
 		{"stable reference, A differs", ok(`[1]`), ok(`[2]`), ok(`[2]`), nil, differs, refSame},
 		{"unstable reference, A differs", ok(`[1]`), ok(`[2]`), ok(`[3]`), nil, nondeterministic, refDiffers},
 		{"unstable reference, A agrees", ok(`[1]`), ok(`[1]`), ok(`[3]`), nil, identical, refDiffers},
-		{"unstable status", ok(`[1]`), response{Status: 500, Body: []byte("x")}, ok(`[1]`), nil, nondeterministic, refDiffers},
+		{"unstable status", ok(`[1]`), response{Status: 500, Body: []byte("x")}, ok(`[1]`), nil, status, refDiffers},
+		{"status mismatch, B stable", ok(`[1]`), response{Status: 500, Body: []byte("x")}, response{Status: 500, Body: []byte("x")}, nil, status, refSame},
+		{"A differs where B is stable", ok(`{"x":1,"y":1}`), ok(`{"x":2,"y":2}`), ok(`{"x":3,"y":2}`), nil, differs, refDiffers},
+		{"A differs only where B is unstable", ok(`{"x":1,"y":2}`), ok(`{"x":2,"y":2}`), ok(`{"x":3,"y":2}`), nil, nondeterministic, refDiffers},
+		{"B differs from B' above A's difference", ok(`{"x":{"p":1}}`), ok(`{"x":{"p":2}}`), ok(`{"x":5}`), nil, nondeterministic, refDiffers},
 		{"gateway on B'", ok(`[1]`), ok(`[2]`), response{Status: 503}, nil, differs, refUnverified},
 		{"transport error on B'", ok(`[1]`), ok(`[2]`), response{}, errors.New("reset"), differs, refUnverified},
 	} {
@@ -55,7 +59,7 @@ func TestCompareKeyOrderIrrelevant(t *testing.T) {
 
 func TestCompareFloatTolerance(t *testing.T) {
 	o := defaultOptions()
-	if r := diff(t, `[0.30000000000000004, 1e-20, 12345678901234567]`, `[0.3, 0, 12345678901234568]`, o); r.Count != 0 {
+	if r := diff(t, `[0.30000000000000004, 1e-20, 12345678901234567.0]`, `[0.3, 0, 12345678901234568]`, o); r.Count != 0 {
 		t.Fatalf("within tolerance: %v", r.Diffs)
 	}
 	if r := diff(t, `[0.3001]`, `[0.3]`, o); r.Count != 1 {
@@ -63,6 +67,31 @@ func TestCompareFloatTolerance(t *testing.T) {
 	}
 	if r := diff(t, `[1]`, `["1"]`, o); r.Count != 1 {
 		t.Fatalf("number vs string must differ: %v", r.Diffs)
+	}
+}
+
+func TestCompareIntegersExact(t *testing.T) {
+	o := defaultOptions()
+	for _, c := range []struct {
+		a, b string
+		want int
+	}{
+		{`[12345678901234567]`, `[12345678901234568]`, 1},
+		{`[1000000]`, `[1000001]`, 1},
+		{`[1000000]`, `[1000000]`, 0},
+		{`[1000000]`, `[1000000.0]`, 0},
+		{`[1000000.0]`, `[1000000.5]`, 0},
+		{`[0]`, `[1e-20]`, 0},
+	} {
+		if r := diff(t, c.a, c.b, o); r.Count != c.want {
+			t.Errorf("%s vs %s: %d differences, want %d: %v", c.a, c.b, r.Count, c.want, r.Diffs)
+		}
+	}
+	if canonical(mustJSON(t, `[1000000001]`)) == canonical(mustJSON(t, `[1000000002]`)) {
+		t.Error("canonical form must keep integers exact")
+	}
+	if canonical(mustJSON(t, `[5]`)) != canonical(mustJSON(t, `[5.0]`)) {
+		t.Error("5 and 5.0 should share a canonical form")
 	}
 }
 

@@ -216,6 +216,12 @@ valid, and answering it is what go should do. The report lists these
 requests on their own, because there is no Java answer to check go's
 answer against.
 
+**Incomplete nights.** A night with nothing unexplained is still not clean
+when too little was compared: when Production failed on more than 2% of the
+requests (for example, java.cbioportal.org was down), or when fewer than 100
+requests were compared at all. Such a night is recorded as `incomplete` in
+`nights.txt`, the report says why, and it ends the run of clean nights.
+
 **Memory.** paritydiff holds one request at a time, keeps bodies over 1 MB
 in files, and compares large arrays element by element with an external
 sort, so its memory does not grow with response size. It still runs under a

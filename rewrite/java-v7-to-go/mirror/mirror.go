@@ -73,6 +73,40 @@ type Config struct {
 	AllowShrink    bool // serve a build that shrank beyond Limits
 }
 
+// productionPrefix starts the names of production's databases; a run never
+// writes into one.
+const productionPrefix = "cbioportal_public_"
+
+// checkTarget refuses a fixed TARGET_DB that a run would empty and rebuild
+// but must not: a database that is served, production's, the source, or a
+// system database. The target's _raw and _ref databases are checked too.
+func (c Config) checkTarget() error {
+	if c.TargetDB == "" {
+		return nil
+	}
+	protected := map[string]string{}
+	for _, d := range []string{c.ActiveDB, c.SrcDB, c.MgmtDB} {
+		if d != "" {
+			protected[d] = "a database in use"
+		}
+	}
+	if c.ActiveDB != "" {
+		protected[c.ActiveDB+"_raw"], protected[c.ActiveDB+"_ref"] = "the served raw database", "the served reference database"
+	}
+	for _, db := range []string{c.TargetDB, c.TargetDB + "_raw", c.TargetDB + "_ref"} {
+		lower := strings.ToLower(db)
+		switch {
+		case protected[db] != "":
+			return fmt.Errorf("refusing TARGET_DB %s: %s is %s", c.TargetDB, db, protected[db])
+		case strings.HasPrefix(lower, productionPrefix) || (c.SrcPrefix != "" && strings.HasPrefix(lower, strings.ToLower(c.SrcPrefix))):
+			return fmt.Errorf("refusing TARGET_DB %s: %s is a production database", c.TargetDB, db)
+		case lower == "default" || strings.HasPrefix(lower, "system") || strings.HasPrefix(lower, "information_schema"):
+			return fmt.Errorf("refusing TARGET_DB %s: %s is a system database", c.TargetDB, db)
+		}
+	}
+	return nil
+}
+
 // Limits is how much smaller than the served build a new build may be.
 type Limits struct {
 	MaxStudyDrop float64 // percent of the served studies that may be missing
@@ -183,31 +217,27 @@ func Shrinkage(served, next Counts, lim Limits) []string {
 
 // Source is the production snapshot a run would clone.
 type Source struct {
-	DB       string
-	Status   string // update_process_status; "complete" when idle
-	Snapshot string // identifies the import: "<color> <completed at>", or the fixed SrcDB
-	// Color is the live color when update_status describes an import into
-	// the other color, so the live color's own import time is unknown: a
-	// copy built from any snapshot of Color is current.
-	Color string
+	DB     string
+	Status string // update_process_status; "complete" when idle
+	// Snapshot identifies the import: "<color> <completed at>"; when
+	// update_status describes an import into the other color, "<live color>
+	// <last change of its tables> (live)"; or the fixed SrcDB.
+	Snapshot string
 }
 
 // current reports whether a copy built from builtFrom holds src's data.
-func (src Source) current(builtFrom string) bool {
-	if src.Color != "" {
-		return strings.HasPrefix(builtFrom, src.Color+" ")
-	}
-	return builtFrom == src.Snapshot
-}
+func (src Source) current(builtFrom string) bool { return builtFrom == src.Snapshot }
 
 // liveSource is the snapshot to clone, from update_status's color, status
 // and completion time and the color www serves (live, "" when unknown).
-func liveSource(srcPrefix, color, status, completed, live string) Source {
+// When live is not update_status's color, update_status says nothing about
+// the live color's own import, so liveBuilt, the last change of its
+// tables, identifies it.
+func liveSource(srcPrefix, color, status, completed, live, liveBuilt string) Source {
 	if live == "" || live == color {
 		return Source{DB: srcPrefix + color, Status: status, Snapshot: color + " " + completed}
 	}
-	return Source{DB: srcPrefix + live, Status: "complete", Color: live,
-		Snapshot: fmt.Sprintf("%s (live; %s import of %s not swapped in)", live, color, completed)}
+	return Source{DB: srcPrefix + live, Status: "complete", Snapshot: fmt.Sprintf("%s %s (live)", live, liveBuilt)}
 }
 
 // Plan is what a run does.
@@ -322,6 +352,9 @@ type Runner struct {
 
 // Run performs one mirror run and returns its plan.
 func (r *Runner) Run(ctx context.Context) (Plan, error) {
+	if err := r.Cfg.checkTarget(); err != nil {
+		return Plan{}, err
+	}
 	q := retrying{c: r.C, tries: 6, delay: r.RetryDelay, logf: r.Logf}
 
 	// 1) Production color and the import it serves.
@@ -342,7 +375,17 @@ func (r *Runner) Run(ctx context.Context) (Plan, error) {
 		if live := r.Cfg.LiveColor; live != "" && live != "blue" && live != "green" {
 			return Plan{}, fmt.Errorf("LIVE_COLOR is %q, want blue or green", live)
 		}
-		src = liveSource(r.Cfg.SrcPrefix, f[0], f[1], f[2], r.Cfg.LiveColor)
+		liveBuilt := ""
+		if live := r.Cfg.LiveColor; live != "" && live != f[0] {
+			if liveBuilt, err = q.query(fmt.Sprintf("SELECT toString(max(metadata_modification_time)) FROM system.tables WHERE database = '%s' AND engine LIKE '%%MergeTree' FORMAT TSV",
+				ch.SQLLit(r.Cfg.SrcPrefix+live))); err != nil {
+				return Plan{}, err
+			}
+			if liveBuilt == "" || strings.HasPrefix(liveBuilt, "1970-01-01") {
+				return Plan{}, fmt.Errorf("cannot tell when the live color %s%s was built", r.Cfg.SrcPrefix, live)
+			}
+		}
+		src = liveSource(r.Cfg.SrcPrefix, f[0], f[1], f[2], r.Cfg.LiveColor, liveBuilt)
 		r.Logf("production color=%s, status=%s, last import completed %s; www serves %s", f[0], f[1], f[2], orUnknown(r.Cfg.LiveColor))
 	}
 
@@ -734,7 +777,7 @@ func (r *Runner) writeState(p Plan) error {
 
 // stateEnv is state.env's content, a file the next step sources with sh.
 // SOURCE_SNAPSHOT is the plan's snapshot: "<color> <completed at>" (or
-// "<color> (live; ...)" when production's last import was not swapped in),
+// "<color> <built at> (live)" when production's last import was not swapped in),
 // so its first word is the production color go serves; after a run from a
 // fixed SRC_DB it is that database's name, and "" when unknown. It is
 // single-quoted, with quotes, backslashes and control characters replaced
