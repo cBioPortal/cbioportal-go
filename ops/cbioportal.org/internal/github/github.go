@@ -214,12 +214,18 @@ func (c *Client) do(ctx context.Context, method, path, auth string, body, out an
 		return fmt.Errorf("%s %s: %w", method, path, err)
 	}
 	defer resp.Body.Close()
-	b, _ := io.ReadAll(io.LimitReader(resp.Body, 32<<20))
+	b, readErr := io.ReadAll(io.LimitReader(resp.Body, 32<<20))
 	if resp.StatusCode/100 != 2 {
 		return fmt.Errorf("%s %s: %w", method, path, &HTTPError{resp.StatusCode, string(b)})
 	}
-	if out == nil || len(b) == 0 {
+	if readErr != nil {
+		return fmt.Errorf("%s %s: reading the response: %w", method, path, readErr)
+	}
+	if out == nil {
 		return nil
+	}
+	if len(b) == 0 {
+		return fmt.Errorf("%s %s: empty response", method, path)
 	}
 	return json.Unmarshal(b, out)
 }

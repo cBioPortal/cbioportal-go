@@ -94,18 +94,32 @@ func ParsePreviewRequest(body string) (PreviewRequest, error) {
 // n's preview.
 func PreviewEnvironment(n int) string { return fmt.Sprintf("datahub-pr-%d-preview", n) }
 
-// prepareDatabases makes sure the preview's databases and import log
-// exist, and returns the mode of the preview's last complete import ("":
-// none). A preview built in another mode is dropped first, so it is built
-// again from empty.
-func (r *run) prepareDatabases(mode string) (string, error) {
+// resetForMode returns the mode of the preview's last complete import ("":
+// none). A preview built in another mode is emptied first, so it is built
+// again from empty. The caller holds the preview's import lock, which
+// stays in place: the preview's reference and portal databases are
+// dropped, and the raw database loses all its tables but the lock's.
+func (r *run) resetForMode(mode string) (string, error) {
 	last, err := r.ensureDatabases()
 	if err != nil || last == "" || last == mode {
 		return last, err
 	}
 	job.Logf("the preview was built with hub-preview: %s; starting again from empty", last)
-	for _, d := range []string{r.DB, r.Raw, r.Ref} {
+	for _, d := range []string{r.DB, r.Ref} {
 		if _, err := r.ch.ExecuteServerwide(fmt.Sprintf("DROP DATABASE IF EXISTS `%s` SYNC", d)); err != nil {
+			return "", err
+		}
+	}
+	names, err := job.Query(r.ch, fmt.Sprintf("SELECT name FROM system.tables WHERE database = '%s' AND name != '%s' ORDER BY name FORMAT TSV",
+		ch.SQLLit(r.Raw), ch.SQLLit(HubLockTable)))
+	if err != nil {
+		return "", err
+	}
+	for name := range strings.SplitSeq(names, "\n") {
+		if name == "" {
+			continue
+		}
+		if _, err := r.ch.ExecuteServerwide(fmt.Sprintf("DROP TABLE IF EXISTS `%s`.`%s` SYNC", r.Raw, name)); err != nil {
 			return "", err
 		}
 	}

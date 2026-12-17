@@ -224,8 +224,7 @@ func ImportPR(ctx context.Context, st *Settings, gh *github.Client) error {
 
 	// Argo CD recreates a finished Job once its TTL removes it; a commit
 	// that was imported already in the same mode is not imported again.
-	lastMode, err := r.prepareDatabases(mode)
-	if err != nil {
+	if _, err := r.ensureDatabases(); err != nil {
 		return err
 	}
 	doneAt, err := job.Query(r.ch, fmt.Sprintf("SELECT max(finished) FROM %s WHERE pr = %d AND sha = '%s' AND mode = '%s' HAVING count() > 0 FORMAT TSV",
@@ -297,6 +296,13 @@ func ImportPR(ctx context.Context, st *Settings, gh *github.Client) error {
 		}
 	}
 	defer r.releaseLock()
+	// With the lock held, no other Job is importing into the preview.
+	lastMode, err := r.resetForMode(mode)
+	if err != nil {
+		job.Logf("%v", err)
+		r.summary.Add("- :x: could not prepare the preview's databases (see logs)")
+		return r.finish("failure", "Could not prepare the preview")
+	}
 	// A newer commit may have been pushed while this Job waited.
 	if latest, err := gh.PR(ctx, DatahubRepo, r.PR); err == nil && latest.Head.SHA != "" && latest.Head.SHA != r.HeadSHA {
 		r.summary.Add("- superseded by %s", latest.Head.SHA)

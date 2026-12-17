@@ -186,7 +186,7 @@ func SyncMaster(ctx context.Context, st *MasterSettings) error {
 		return nil
 	}
 	if d.BuildOnly {
-		return buildStaged(ctx, c, st, head)
+		return buildStaged(ctx, c, st, head, state.FailedStudies)
 	}
 
 	repo := filepath.Join(st.Workdir, "datahub")
@@ -278,28 +278,37 @@ func SyncMaster(ctx context.Context, st *MasterSettings) error {
 		ProductionRules: true,
 		Logf:            job.Logf,
 	}, dirs)
-	failed := failedStudies(repo, res)
+	return recordRun(c, st.Hub.Raw, head, res, err, len(goneIDs), failedStudies(repo, res))
+}
+
+// recordRun records the outcome of an import run at head: a failure, an
+// unbuilt hub, or a success, which is partial while failed studies remain.
+// res may be nil when err is set.
+func recordRun(c *ch.Client, rawDB, head string, res *studyimport.Result, err error, removed int, failed []string) error {
 	switch {
 	case err != nil:
-		return recordFailure(c, st.Hub.Raw, head, err)
+		return recordFailure(c, rawDB, head, err)
 	case res.BuildPending:
-		return recordUnbuilt(c, st.Hub.Raw, head, res, len(goneIDs), failed)
+		return recordUnbuilt(c, rawDB, head, res, removed, failed)
 	case res.TransformErr != nil:
-		return recordFailure(c, st.Hub.Raw, head, fmt.Errorf("building the hub: %w", res.TransformErr))
+		return recordFailure(c, rawDB, head, fmt.Errorf("building the hub: %w", res.TransformErr))
 	case res.PanelsErr != nil:
-		return recordFailure(c, st.Hub.Raw, head, fmt.Errorf("loading the gene panels: %w", res.PanelsErr))
+		return recordFailure(c, rawDB, head, fmt.Errorf("loading the gene panels: %w", res.PanelsErr))
 	}
-	job.Logf("hub at %s: %d studies imported, %d removed, %d failed", short(head), res.Count(studyimport.Imported), len(goneIDs), len(failed))
+	job.Logf("hub at %s: %d studies imported, %d removed, %d failed", short(head), res.Count(studyimport.Imported), removed, len(failed))
 	conclusion := "success"
 	if len(failed) > 0 {
 		conclusion = "partial"
 	}
-	return recordSync(c, st.Hub.Raw, head, conclusion, res.Count(studyimport.Imported), len(goneIDs), failed)
+	return recordSync(c, rawDB, head, conclusion, res.Count(studyimport.Imported), removed, failed)
 }
 
 // failedStudies lists the study directories whose import failed.
 func failedStudies(repo string, res *studyimport.Result) []string {
 	var failed []string
+	if res == nil {
+		return nil
+	}
 	for _, s := range res.Studies {
 		if s.Status == studyimport.Failed {
 			failed = append(failed, rel(repo, s.Dir))
@@ -324,8 +333,10 @@ func lockHub(ctx context.Context, c *ch.Client, st *MasterSettings, head string)
 }
 
 // buildStaged builds the hub from the studies the last sync staged at
-// head, after building it failed for lack of resources.
-func buildStaged(ctx context.Context, c *ch.Client, st *MasterSettings, head string) error {
+// head, after building it failed for lack of resources. failed are the
+// studies that failed to stage in that sync; they stay recorded so they
+// are retried.
+func buildStaged(ctx context.Context, c *ch.Client, st *MasterSettings, head string, failed []string) error {
 	release, err := lockHub(ctx, c, st, head)
 	if err != nil {
 		return err
@@ -335,16 +346,7 @@ func buildStaged(ctx context.Context, c *ch.Client, st *MasterSettings, head str
 		URL: job.ClickHouseURL(), DB: st.Hub.DB, RawDB: st.Hub.Raw, RefDB: st.Hub.Ref,
 		KeepOnOverload: true, Logf: job.Logf,
 	}, nil)
-	switch {
-	case err != nil:
-		return recordFailure(c, st.Hub.Raw, head, err)
-	case res.BuildPending:
-		return recordUnbuilt(c, st.Hub.Raw, head, res, 0, nil)
-	case res.TransformErr != nil:
-		return recordFailure(c, st.Hub.Raw, head, fmt.Errorf("building the hub: %w", res.TransformErr))
-	}
-	job.Logf("hub built at %s", short(head))
-	return recordSync(c, st.Hub.Raw, head, "success", 0, 0, nil)
+	return recordRun(c, st.Hub.Raw, head, res, err, 0, failed)
 }
 
 // recordUnbuilt records a sync of sha that staged its studies but could
