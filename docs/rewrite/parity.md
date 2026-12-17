@@ -241,6 +241,11 @@ than run uncapped.
 - each unexplained request with its body (first 200 bytes) and the first
   lines of the difference, marking those that are new since the last run.
 
+The report posted to the GitHub issue is the same, except that each request
+shows only its method and path. The issue is public, and the query strings
+and bodies come from real users' requests, so they stay in `report.md` on
+the parity host.
+
 `runs/<date>/dump` keeps both responses of each unexplained request, up to
 1 MB each. Runs are kept for 14 days. The command exits with status 1 when
 anything is unexplained, 2 when the check itself fails.

@@ -234,6 +234,23 @@ type reportInput struct {
 	New                      []string // unexplained requests new since the last run
 	Streak                   int
 	RunDir                   string
+	// Public leaves out what users sent: a request shows only its method
+	// and path, without query string or body. The tracking issue is public.
+	Public bool
+}
+
+// request writes a listed request: in full, or for a public report only its
+// method and path.
+func (in reportInput) request(p func(string, ...any), r Result) {
+	if in.Public {
+		req, _, _ := strings.Cut(r.Request, "?")
+		p("\n`%s`", cut(req, 300))
+		return
+	}
+	p("\n`%s`", cut(r.Request, 300))
+	if r.Body != "" {
+		p("\nbody: `%s`", r.Body)
+	}
 }
 
 // report renders the nightly report in Markdown.
@@ -340,10 +357,7 @@ func report(in reportInput) string {
 				detail = fmt.Sprintf(", %d differences", r.Count)
 			}
 			p("\n### %s%s: %s%s", r.Name, mark, r.Outcome, detail)
-			p("\n`%s`", cut(r.Request, 300))
-			if r.Body != "" {
-				p("\nbody: `%s`", r.Body)
-			}
+			in.request(p, r)
 			p("\n```\n%s\n```", firstDiffs(r.Diffs, 5))
 		}
 		if bad > shown {
@@ -364,10 +378,7 @@ func report(in reportInput) string {
 		}
 		for _, r := range rs[:min(shown, len(rs))] {
 			p("\n### %s: a=%d b=%d", r.Name, r.StatusA, r.StatusB)
-			p("\n`%s`", cut(r.Request, 300))
-			if r.Body != "" {
-				p("\nbody: `%s`", r.Body)
-			}
+			in.request(p, r)
 		}
 		if c.JavaFailed > shown {
 			p("")

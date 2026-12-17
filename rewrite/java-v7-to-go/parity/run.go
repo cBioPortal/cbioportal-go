@@ -135,17 +135,20 @@ func nightlyRun(o runOptions) (clean bool, err error) {
 	if st, err := os.Stat(corpusPath); err == nil {
 		corpusDate = st.ModTime().UTC().Format(time.DateOnly)
 	}
-	text := report(reportInput{
+	in := reportInput{
 		Day: day, A: o.a, B: o.b, VersionA: versionA, VersionB: versionB,
 		Rate: o.rate, Minutes: minutes, CorpusDate: corpusDate, Corpus: string(corpus),
 		Results: results, New: newNames, Streak: streak, RunDir: run,
-	})
+	}
+	text := report(in)
+	in.Public = true
+	public := report(in)
 	if err := os.WriteFile(filepath.Join(run, "report.md"), []byte(text), 0o644); err != nil {
 		return false, die("%v", err)
 	}
 	fmt.Fprint(o.stdout, text)
 
-	if err := trackIssue(o, run, text, day, c, nightLines, streak); err != nil {
+	if err := trackIssue(o, run, public, day, c, nightLines, streak); err != nil {
 		fmt.Fprintf(o.stderr, "nightly: issue: %v\n", err)
 	}
 	if !o.dry {
