@@ -24,6 +24,10 @@ const stagedFilesTable = "_staged_files"
 // file is staged again on its next ingest.
 const stageFormat = 1
 
+// discreteCNAFormat versions how ingest stores discrete copy-number values,
+// so only those files are staged again when it changes.
+const discreteCNAFormat = 1
+
 type stagedFile struct {
 	SourceFile  string `json:"source_file"`
 	StageTable  string `json:"stage_table"`
@@ -81,6 +85,9 @@ func fingerprint(studyID string, fileNum int, f *parser.DataFile) (string, error
 	prov := provenance(studyID, f)
 	fmt.Fprintf(h, "format %d\ntable %s\nfile_num %d\nprovenance %s\n",
 		stageFormat, f.StageSlug, fileNum, strings.Join(prov[:], "\x1f"))
+	if f.IsDiscreteCNAMatrix() || f.StageSlug == "cna_discrete_long" {
+		fmt.Fprintf(h, "discrete cna values %d\n", discreteCNAFormat)
+	}
 	for _, path := range []string{f.MetaPath, f.DataPath} {
 		if path == "" {
 			continue

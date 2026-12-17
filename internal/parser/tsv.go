@@ -123,6 +123,9 @@ type BodyReader struct {
 	done       bool
 	rows       uint64
 	emitted    *uint64
+	// Edit, when set, rewrites each data line (with its line end) before
+	// it is emitted.
+	Edit func(line []byte) []byte
 }
 
 func OpenBody(path string, skipHeader bool, emitted *uint64) (*BodyReader, error) {
@@ -174,6 +177,9 @@ func (b *BodyReader) fill() bool {
 			atomic.AddUint64(b.emitted, 1)
 		}
 		b.rows++
+		if b.Edit != nil {
+			line = b.Edit(line)
+		}
 		b.buf = strconv.AppendUint(b.buf[:0], b.rows, 10)
 		b.buf = append(append(b.buf, '\t'), line...)
 		b.pos = 0
@@ -268,6 +274,9 @@ type MatrixUnpivotReader struct {
 	eof         bool
 	emitted     *uint64
 	seen        map[string]struct{} // identifier fields of the lines read
+	// DiscreteCNA marks a discrete copy-number matrix, whose values are
+	// emitted as StoredDiscreteCNA gives them.
+	DiscreteCNA bool
 }
 
 func OpenMatrix(path string, shape MatrixShape, emitted *uint64) (*MatrixUnpivotReader, error) {
@@ -350,7 +359,11 @@ func (m *MatrixUnpivotReader) fill() bool {
 			m.out.WriteByte('\t')
 			m.out.Write(sample)
 			m.out.WriteByte('\t')
-			m.out.Write(fields[idx])
+			if m.DiscreteCNA {
+				m.out.Write(StoredDiscreteCNA(fields[idx]))
+			} else {
+				m.out.Write(fields[idx])
+			}
 			m.out.WriteByte('\n')
 			count++
 		}

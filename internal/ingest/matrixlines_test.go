@@ -1,7 +1,9 @@
 package ingest
 
 import (
+	"bytes"
 	"fmt"
+	"io"
 	"os"
 	"reflect"
 	"strings"
@@ -94,5 +96,26 @@ func TestMatrixLinesAndCells(t *testing.T) {
 				t.Errorf("after re-ingest: %q", got)
 			}
 		})
+	}
+}
+
+// A discrete copy-number matrix's partial deletions (-1.5) are staged as
+// deep deletions (-2), as ImportTabDelimData stores them; other matrices
+// keep their values.
+func TestWriteMatrixLinesStoresPartialDeletionAsDeep(t *testing.T) {
+	const file = "Hugo_Symbol\tS1\tS2\tS3\nTP53\t-1.5\t\t-1\nEGFR\t0\t-1.5\t2\n"
+	write := func(discrete bool) (string, uint64) {
+		var out bytes.Buffer
+		var cells uint64
+		if err := writeMatrixLines([]io.Writer{&out}, strings.NewReader(file), 1, 3, discrete, &cells); err != nil {
+			t.Fatal(err)
+		}
+		return out.String(), cells
+	}
+	if got, n := write(true); got != "0\t2\tTP53\t-2\t\t-1\n2\t3\tEGFR\t0\t-2\t2\n" || n != 5 {
+		t.Errorf("discrete: got %q (%d cells)", got, n)
+	}
+	if got, _ := write(false); got != "0\t2\tTP53\t-1.5\t\t-1\n2\t3\tEGFR\t0\t-1.5\t2\n" {
+		t.Errorf("continuous: got %q", got)
 	}
 }

@@ -253,6 +253,11 @@ func ingestRecord(c *ch.Client, studyID string, fileNum int, f *parser.DataFile)
 	if err != nil {
 		return FileStat{}, err
 	}
+	if f.StageSlug == "cna_discrete_long" {
+		if i := slices.Index(cols, "value"); i >= 0 {
+			body.Edit = parser.DiscreteCNAColumn(i)
+		}
+	}
 	return runInsert(c, f, studyID, fileNum, cols, body, &emitted)
 }
 
@@ -300,6 +305,7 @@ func ingestMatrix(c *ch.Client, studyID string, fileNum int, f *parser.DataFile)
 	if err != nil {
 		return FileStat{}, err
 	}
+	body.DiscreteCNA = f.IsDiscreteCNAMatrix()
 	return runInsert(c, f, studyID, fileNum, cols, body, &emitted)
 }
 

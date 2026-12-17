@@ -196,7 +196,7 @@ func ingestMatrixLines(c *ch.Client, studyID string, fileNum int, f *parser.Data
 	}
 	go func() {
 		defer in.Close()
-		err := writeMatrixLines(outs, in, len(shape.IDColumns), len(shape.SampleColumns), &cells)
+		err := writeMatrixLines(outs, in, len(shape.IDColumns), len(shape.SampleColumns), f.IsDiscreteCNAMatrix(), &cells)
 		for _, w := range writers {
 			w.CloseWithError(err)
 		}
@@ -249,8 +249,9 @@ const lineStreams = 4
 
 // writeMatrixLines copies a matrix file's data lines to ws in turn, each
 // prefixed with the number of cells before it and its own number of
-// non-empty cells, and counts the non-empty cells.
-func writeMatrixLines(ws []io.Writer, in io.Reader, idCount, sampleCount int, cells *uint64) error {
+// non-empty cells, and counts the non-empty cells. The values of a discrete
+// copy-number matrix are written as the importer stores them.
+func writeMatrixLines(ws []io.Writer, in io.Reader, idCount, sampleCount int, discreteCNA bool, cells *uint64) error {
 	r := bufio.NewReaderSize(in, 1<<20)
 	outs := make([]*bufio.Writer, len(ws))
 	for i, w := range ws {
@@ -290,6 +291,9 @@ func writeMatrixLines(ws []io.Writer, in io.Reader, idCount, sampleCount int, ce
 			continue
 		}
 		seen[prefix] = struct{}{}
+		if discreteCNA && parser.StoreDiscreteCNAValues(fields[idCount:]) {
+			line = bytes.Join(fields, []byte{'\t'})
+		}
 		var n uint64
 		for j := 0; j < sampleCount && idCount+j < len(fields); j++ {
 			if len(fields[idCount+j]) > 0 {
