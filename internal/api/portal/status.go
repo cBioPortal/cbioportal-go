@@ -183,7 +183,8 @@ func (s Server) robots(w http.ResponseWriter, r *http.Request) {
 const patientsPerSitemap = 50000 - 1
 
 // sitemapIndex serves GET /sitemap_index.xml: one entry per sitemap page of
-// every study.
+// every study the request's caller may read (with study authorization, the
+// studies open to anonymous visitors).
 func (s Server) sitemapIndex(w http.ResponseWriter, r *http.Request) {
 	if !s.sitemapsEnabled(w) {
 		return
@@ -205,6 +206,9 @@ func (s Server) sitemapIndex(w http.ResponseWriter, r *http.Request) {
 	b.WriteString("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n")
 	b.WriteString("<sitemapindex xmlns=\"http://www.sitemaps.org/schemas/sitemap/0.9\">\n")
 	for _, st := range rows {
+		if !core.StudyReadable(r, st.StudyID) {
+			continue
+		}
 		pages := max(1, int((st.Patients+patientsPerSitemap-1)/patientsPerSitemap))
 		for p := 0; p < pages; p++ {
 			loc := fmt.Sprintf("%s/sitemap_study.xml?studyId=%s&page=%d", base, javaURLEncode(st.StudyID), p)

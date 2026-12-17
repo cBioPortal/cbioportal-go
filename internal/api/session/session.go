@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -237,7 +238,7 @@ func (s Server) sessionGet(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if typ == "virtual_study" {
-		s.populateDynamic(sess)
+		s.populateDynamic(r, sess)
 	}
 	core.WriteJSON(w, sessionView(sess, javaClass(typ)))
 }
@@ -248,7 +249,7 @@ func (s Server) sessionUserVirtualStudies(w http.ResponseWriter, r *http.Request
 		core.WriteJSON(w, []any{})
 		return
 	}
-	list, err := s.virtualStudiesFor(user)
+	list, err := s.virtualStudiesFor(r, user)
 	if err != nil {
 		sessionstore.LogError(err)
 		w.WriteHeader(http.StatusInternalServerError)
@@ -258,14 +259,15 @@ func (s Server) sessionUserVirtualStudies(w http.ResponseWriter, r *http.Request
 }
 
 // virtualStudiesFor lists virtual studies whose users contain name, with
-// dynamic ones resolved against the current data.
-func (s Server) virtualStudiesFor(name string) ([]*sessionstore.Session, error) {
+// dynamic ones resolved against the current data, as far as the caller of r
+// may read.
+func (s Server) virtualStudiesFor(r *http.Request, name string) ([]*sessionstore.Session, error) {
 	list, err := s.SessionStore().Find("virtual_study", sessionstore.Filter{Users: name})
 	if err != nil {
 		return nil, err
 	}
 	for _, vs := range list {
-		s.populateDynamic(vs)
+		s.populateDynamic(r, vs)
 	}
 	return list, nil
 }
@@ -486,8 +488,9 @@ func (s Server) sessionFetchSettings(w http.ResponseWriter, r *http.Request) {
 // ---- dynamic virtual studies ----
 
 // filterSamples resolves a studyViewFilter to its samples via the
-// /api/filtered-samples/fetch handler.
-func (s Server) filterSamples(filter any) ([]studies.Sample, error) {
+// /api/filtered-samples/fetch handler, leaving out those of studies the
+// caller of r may not read.
+func (s Server) filterSamples(r *http.Request, filter any) ([]studies.Sample, error) {
 	raw, err := json.Marshal(filter)
 	if err != nil {
 		return nil, err
@@ -503,12 +506,13 @@ func (s Server) filterSamples(filter any) ([]studies.Sample, error) {
 	if err := json.Unmarshal(rec.Body.Bytes(), &samples); err != nil {
 		return nil, err
 	}
-	return samples, nil
+	return slices.DeleteFunc(samples, func(sm studies.Sample) bool { return !core.StudyReadable(r, sm.StudyID) }), nil
 }
 
 // populateDynamic recomputes data.studies of a dynamic virtual study from its
-// studyViewFilter. On failure the stored studies are kept.
-func (s Server) populateDynamic(vs *sessionstore.Session) {
+// studyViewFilter, over the studies the caller of r may read. On failure the
+// stored studies are kept.
+func (s Server) populateDynamic(r *http.Request, vs *sessionstore.Session) {
 	if dyn, _ := vs.Data["dynamic"].(bool); !dyn || s.CH == nil {
 		return
 	}
@@ -516,7 +520,7 @@ func (s Server) populateDynamic(vs *sessionstore.Session) {
 	if !ok || filter == nil {
 		return
 	}
-	samples, err := s.filterSamples(filter)
+	samples, err := s.filterSamples(r, filter)
 	if err != nil {
 		log.Printf("virtual study %s: resolving dynamic samples: %v", vs.ID, err)
 		return
@@ -545,7 +549,7 @@ func groupSamplesByStudy(samples []studies.Sample) []any {
 // ---- public virtual studies ----
 
 func (s Server) publicVirtualStudies(w http.ResponseWriter, r *http.Request) {
-	list, err := s.virtualStudiesFor(allUsers)
+	list, err := s.virtualStudiesFor(r, allUsers)
 	if err != nil {
 		sessionstore.LogError(err)
 		core.SpringError(w, r, http.StatusInternalServerError)
@@ -672,7 +676,7 @@ func (s Server) publishVirtualStudy(w http.ResponseWriter, r *http.Request) {
 		core.WriteError(w, http.StatusBadRequest, msgVSInvalidFilters)
 		return
 	}
-	samples, err := s.filterSamples(filter)
+	samples, err := s.filterSamples(r, filter)
 	if err != nil || len(samples) == 0 {
 		core.WriteError(w, http.StatusBadRequest, msgVSInvalidFilters)
 		return

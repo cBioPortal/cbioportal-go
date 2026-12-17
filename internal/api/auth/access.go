@@ -6,6 +6,8 @@ import (
 	"encoding/json"
 	"maps"
 	"net/http"
+	"net/url"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -22,9 +24,12 @@ import (
 //   - A study is readable with authority ALL; ALL_TCGA (ids ending _TCGA);
 //     ALL_NCI_TARGET (ids ending _TARGET); any of the study's groups
 //     (cancer_study.groups, ';'-separated); or the study id itself.
-//   - Requests naming an unreadable study — in the path, or in a POST body
-//     by study, molecular profile or sample list id — get 403; ids that are
-//     not studies, profiles or lists (virtual studies) pass, as in Java.
+//   - Requests naming an unreadable study get 403: by study, molecular
+//     profile or sample list id in the path, in the query, or in a POST body
+//     (key names match without regard to case, as the handlers' JSON
+//     decoding does; a unique sample or patient key names its study); ids
+//     that are not studies, profiles or lists (virtual studies) pass, as in
+//     Java. The study export and the sitemaps are checked like the API.
 //   - Study, profile, sample list, patient, sample and clinical attribute
 //     lists leave unreadable studies out; GET /api/studies keeps them when
 //     skin.home_page.show_unauthorized_studies is on, with readPermission
@@ -107,26 +112,34 @@ func canRead(auth map[string]bool, studyID, groups string) bool {
 // studyIndex maps studies, molecular profiles and sample lists to their
 // study, with each study's groups.
 type studyIndex struct {
-	groups   map[string]string // study id -> groups
-	profiles map[string]string // profile id -> study id
-	lists    map[string]string // sample list id -> study id
+	groups   map[string]string   // study id -> groups
+	profiles map[string][]string // profile id -> study ids
+	lists    map[string][]string // sample list id -> study ids
 }
 
 func (s Server) studyIndex() (studyIndex, error) {
-	type pair struct {
+	idx := studyIndex{map[string]string{}, map[string][]string{}, map[string][]string{}}
+	groups, err := core.CachedQuery[struct {
 		K string `json:"k"`
 		V string `json:"v"`
+	}](s.State, "SELECT study_id AS k, ifNull(groups, '') AS v FROM cancer_study")
+	if err != nil {
+		return idx, err
 	}
-	idx := studyIndex{map[string]string{}, map[string]string{}, map[string]string{}}
+	for _, r := range groups {
+		idx.groups[r.K] = r.V
+	}
 	for _, q := range []struct {
-		dst map[string]string
+		dst map[string][]string
 		sql string
 	}{
-		{idx.groups, "SELECT study_id AS k, ifNull(groups, '') AS v FROM cancer_study"},
-		{idx.profiles, "SELECT molecular_profile_id AS k, any(study_id) AS v FROM molecular_profile GROUP BY k"},
-		{idx.lists, "SELECT list_id AS k, any(study_id) AS v FROM " + core.AcrossStudies.Rows(core.ParamsBinder{}, core.TSampleList) + " GROUP BY k"},
+		{idx.profiles, "SELECT molecular_profile_id AS k, groupUniqArray(study_id) AS v FROM molecular_profile GROUP BY k"},
+		{idx.lists, "SELECT list_id AS k, groupUniqArray(study_id) AS v FROM " + core.AcrossStudies.Rows(core.ParamsBinder{}, core.TSampleList) + " GROUP BY k"},
 	} {
-		rows, err := core.CachedQuery[pair](s.State, q.sql)
+		rows, err := core.CachedQuery[struct {
+			K string   `json:"k"`
+			V []string `json:"v"`
+		}](s.State, q.sql)
 		if err != nil {
 			return idx, err
 		}
@@ -137,24 +150,24 @@ func (s Server) studyIndex() (studyIndex, error) {
 	return idx, nil
 }
 
-// readable reports whether the user may read every study the ids name.
-func (idx studyIndex) readable(auth map[string]bool, studies, profiles, lists []string) bool {
+// readable reports whether the user may read every study the targets name.
+func (idx studyIndex) readable(auth map[string]bool, t targets) bool {
 	check := func(study string) bool {
 		groups, ok := idx.groups[study]
 		return !ok || canRead(auth, study, groups)
 	}
-	for _, id := range studies {
+	for _, id := range t.studies {
 		if !check(id) {
 			return false
 		}
 	}
-	for _, id := range profiles {
-		if st, ok := idx.profiles[id]; ok && !check(st) {
+	for _, id := range t.profiles {
+		if slices.ContainsFunc(idx.profiles[id], func(st string) bool { return !check(st) }) {
 			return false
 		}
 	}
-	for _, id := range lists {
-		if st, ok := idx.lists[id]; ok && !check(st) {
+	for _, id := range t.lists {
+		if slices.ContainsFunc(idx.lists[id], func(st string) bool { return !check(st) }) {
 			return false
 		}
 	}
@@ -202,11 +215,18 @@ func apiPath(r *http.Request) string {
 	return r.URL.Path
 }
 
-// studyAccess enforces the policy on API requests of logged-in users.
+// guardedPage reports whether a non-API path serves study data: the study
+// export and the sitemaps.
+func guardedPage(p string) bool {
+	return strings.HasPrefix(p, "/export/study/") || p == "/sitemap_study.xml" || p == "/sitemap_index.xml"
+}
+
+// studyAccess enforces the policy on API requests of logged-in users, and
+// on the study export and sitemap pages.
 func (s Server) studyAccess(policy accessPolicy, next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		user, ok := core.GetUser(r.Context())
-		if (!ok && !policy.anonymous) || !core.IsAPIPath(r.URL.Path) {
+		if (!ok && !policy.anonymous) || !(core.IsAPIPath(r.URL.Path) || guardedPage(r.URL.Path)) {
 			next.ServeHTTP(w, r)
 			return
 		}
@@ -217,12 +237,12 @@ func (s Server) studyAccess(policy accessPolicy, next http.Handler) http.Handler
 		}
 		auth := policy.authorities(user)
 		path := apiPath(r)
-		studies, profiles, lists := pathTargets(r.Method, path)
+		t := pathTargets(r.Method, path)
+		t.add(queryTargets(r.URL.Query()))
 		if r.Method == http.MethodPost {
-			bs, bp, bl := bodyTargets(path, core.BufferedBody(r))
-			studies, profiles, lists = append(studies, bs...), append(profiles, bp...), append(lists, bl...)
+			t.add(bodyTargets(path, core.BufferedBody(r)))
 		}
-		if !idx.readable(auth, studies, profiles, lists) {
+		if !idx.readable(auth, t) {
 			core.ReadBody(r, nil)
 			core.WriteError(w, http.StatusForbidden, "Access to the specified resource has been forbidden")
 			return
@@ -230,6 +250,16 @@ func (s Server) studyAccess(policy accessPolicy, next http.Handler) http.Handler
 		readable := func(study string) bool {
 			groups, ok := idx.groups[study]
 			return !ok || canRead(auth, study, groups)
+		}
+		if path == "/sitemap_index.xml" {
+			// The index advertises the studies an anonymous visitor may read.
+			anon := policy.authorities(core.User{})
+			r = core.WithStudyReadable(r, func(study string) bool {
+				groups, ok := idx.groups[study]
+				return !ok || canRead(anon, study, groups)
+			})
+			next.ServeHTTP(w, r)
+			return
 		}
 		r = core.WithStudyReadable(r, readable)
 		counting := metaCounted(path, r.URL.Query().Get("projection"))
@@ -248,7 +278,7 @@ func (s Server) studyAccess(policy accessPolicy, next http.Handler) http.Handler
 			next.ServeHTTP(w, r)
 			return
 		}
-		f := studyFilter{readable: readable, keepAll: keepAll, studies: studyLists[path]}
+		f := studyFilter{readable: readable, keepAll: keepAll, studies: studyLists[path], lists: idx.lists}
 		// A successful array is filtered element by element as it is
 		// written, unless its total-count header must count the kept records.
 		var bw *bufio.Writer
@@ -276,7 +306,7 @@ func (s Server) studyAccess(policy accessPolicy, next http.Handler) http.Handler
 		status := rec.Status
 		body := rec.Raw.Bytes()
 		if status == http.StatusOK {
-			body = filterByStudy(body, f.readable, keepAll, f.studies, rec.Header())
+			body = filterByStudy(body, f, rec.Header())
 		}
 		for k, v := range rec.Header() {
 			w.Header()[k] = v
@@ -287,8 +317,54 @@ func (s Server) studyAccess(policy accessPolicy, next http.Handler) http.Handler
 	})
 }
 
-// pathTargets are the study, profile and sample list ids in an API path.
-func pathTargets(method, path string) (studies, profiles, lists []string) {
+// targets are the study, molecular profile and sample list ids a request
+// names.
+type targets struct{ studies, profiles, lists []string }
+
+func (t *targets) add(o targets) {
+	t.studies = append(t.studies, o.studies...)
+	t.profiles = append(t.profiles, o.profiles...)
+	t.lists = append(t.lists, o.lists...)
+}
+
+// addKey records the ids of a parameter or body field called key, when key
+// names ids; it reports whether it does. Keys match without regard to case,
+// as encoding/json matches fields; a unique sample or patient key (base64
+// of "<id>:<studyId>") names its study.
+func (t *targets) addKey(key string, ids ...string) bool {
+	switch strings.ToLower(key) {
+	case "studyid", "studyids":
+		t.studies = append(t.studies, ids...)
+	case "molecularprofileid", "molecularprofileids", "molecularprofileida", "molecularprofileidb", "geneticprofileid":
+		t.profiles = append(t.profiles, ids...)
+	case "samplelistid", "samplelistids":
+		t.lists = append(t.lists, ids...)
+	case "uniquesamplekey", "uniquesamplekeys", "uniquepatientkey", "uniquepatientkeys":
+		for _, k := range ids {
+			if study, _, ok := core.DecodeUniqueKey(k); ok {
+				t.studies = append(t.studies, study)
+			}
+		}
+	default:
+		return false
+	}
+	return true
+}
+
+// queryTargets are the ids in a request's query parameters.
+func queryTargets(q url.Values) (t targets) {
+	for k, v := range q {
+		t.addKey(k, v...)
+	}
+	return
+}
+
+// pathTargets are the study, profile and sample list ids in a path.
+func pathTargets(method, path string) (t targets) {
+	if file, ok := strings.CutPrefix(path, "/export/study/"); ok {
+		t.studies = append(t.studies, strings.TrimSuffix(file, ".zip"))
+		return
+	}
 	parts := strings.Split(strings.TrimPrefix(path, "/api/"), "/")
 	if len(parts) < 2 || parts[1] == "" {
 		return
@@ -302,26 +378,36 @@ func pathTargets(method, path string) (studies, profiles, lists []string) {
 		if method == http.MethodPost && (id == "fetch" || id == "tags") {
 			return
 		}
-		studies = append(studies, id)
-	case "molecular-profiles":
+		t.studies = append(t.studies, id)
+	case "molecular-profiles", "genetic-profiles", "generic-assay-data", "generic_assay_data", "generic-assay-meta":
 		if id != "fetch" {
-			profiles = append(profiles, id)
+			t.profiles = append(t.profiles, id)
 		}
 	case "sample-lists":
 		if id != "fetch" {
-			lists = append(lists, id)
-		}
-	case "export":
-		if len(parts) > 2 && parts[1] == "study" {
-			studies = append(studies, strings.TrimSuffix(parts[2], ".zip"))
+			t.lists = append(t.lists, id)
 		}
 	}
 	return
 }
 
+// bareArrays are the endpoints whose body is a JSON array of ids, and what
+// the ids are.
+var bareArrays = map[string]string{
+	"/api/studies/fetch":                         "study",
+	"/api/studies/tags/fetch":                    "study",
+	"/api/clinical-attributes/fetch":             "study",
+	"/api/resource-definitions/fetch":            "study",
+	"/api/namespace-attributes/fetch":            "study",
+	"/api/treatments/display-patient":            "study",
+	"/api/treatments/display-sample":             "study",
+	"/api/sample-lists/fetch":                    "list",
+	"/api/custom-driver-annotation-report/fetch": "profile",
+}
+
 // bodyTargets collects the study, profile and sample list ids a POST body
 // names, at any depth (filters nest them).
-func bodyTargets(path string, body []byte) (studies, profiles, lists []string) {
+func bodyTargets(path string, body []byte) (t targets) {
 	if len(bytes.TrimSpace(body)) == 0 {
 		return
 	}
@@ -329,11 +415,15 @@ func bodyTargets(path string, body []byte) (studies, profiles, lists []string) {
 	if json.Unmarshal(body, &v) != nil {
 		return
 	}
-	if arr, ok := v.([]any); ok && (path == "/api/studies/fetch" || path == "/api/studies/tags/fetch") {
-		for _, x := range arr {
-			if s, ok := x.(string); ok {
-				studies = append(studies, s)
-			}
+	if arr, ok := v.([]any); ok && bareArrays[path] != "" {
+		ids := appendStrings(nil, arr)
+		switch bareArrays[path] {
+		case "study":
+			t.studies = ids
+		case "list":
+			t.lists = ids
+		default:
+			t.profiles = ids
 		}
 		return
 	}
@@ -346,14 +436,7 @@ func bodyTargets(path string, body []byte) (studies, profiles, lists []string) {
 			}
 		case map[string]any:
 			for k, x := range n {
-				switch k {
-				case "studyId", "studyIds":
-					studies = appendStrings(studies, x)
-				case "molecularProfileId", "molecularProfileIds":
-					profiles = appendStrings(profiles, x)
-				case "sampleListId", "sampleListIds":
-					lists = appendStrings(lists, x)
-				default:
+				if !t.addKey(k, appendStrings(nil, x)...) {
 					walk(x)
 				}
 			}
@@ -380,12 +463,11 @@ func appendStrings(dst []string, v any) []string {
 // filterByStudy drops the records of unreadable studies from a JSON array,
 // or with keepAll marks them readPermission false (study lists).
 // Records keep their bytes, so field order is unchanged.
-func filterByStudy(body []byte, readable func(string) bool, keepAll, studies bool, header http.Header) []byte {
+func filterByStudy(body []byte, f studyFilter, header http.Header) []byte {
 	var records []json.RawMessage
 	if json.Unmarshal(body, &records) != nil {
 		return body
 	}
-	f := studyFilter{readable: readable, keepAll: keepAll, studies: studies}
 	var out bytes.Buffer
 	out.WriteByte('[')
 	for _, rec := range records {
@@ -404,17 +486,26 @@ type studyFilter struct {
 	// keepAll keeps unreadable records too; in study lists (studies) they
 	// are marked readPermission false.
 	keepAll, studies bool
-	n                int // records written
+	// lists maps a sample list id to its studies, for records that carry
+	// the list id and no study id (the ID projection of sample lists).
+	lists map[string][]string
+	n     int // records written
 }
 
 // record writes rec to out, after a comma unless it is the first, when it
 // is kept.
 func (f *studyFilter) record(out core.ByteWriter, rec []byte) {
 	var id struct {
-		StudyID string `json:"studyId"`
+		StudyID      string `json:"studyId"`
+		SampleListID string `json:"sampleListId"`
 	}
 	json.Unmarshal(rec, &id)
-	ok := id.StudyID == "" || f.readable(id.StudyID)
+	ok := true
+	if id.StudyID != "" {
+		ok = f.readable(id.StudyID)
+	} else {
+		ok = !slices.ContainsFunc(f.lists[id.SampleListID], func(st string) bool { return !f.readable(st) })
+	}
 	if !ok && !f.keepAll {
 		return
 	}
