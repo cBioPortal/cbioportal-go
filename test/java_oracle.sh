@@ -78,7 +78,7 @@ done'
 start)
   # The backend's user may read the database; `db` creates the user.
   chq "GRANT ALL ON $DB.* TO java_oracle"
-  props=${PORTAL_PROPERTIES:-"$(cd "$(dirname "$0")/.." && pwd)/frontend/end-to-end-test/local/runtime-config/portal.properties"}
+  props=${PORTAL_PROPERTIES:-"$(cd "$(dirname "$0")/.." && pwd)/frontend/end-to-end-test-playwright/scripts/localdb/portal.properties"}
   host=$(echo "$CH" | sed -E 's#^https?://##')
   # The e2e portal properties, pointed at java_e2e.
   sed -E -e "s#^(spring\.datasource(\.[a-z]+)?\.url)=.*#\1=jdbc:clickhouse://$host/$DB#" \

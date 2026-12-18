@@ -67,9 +67,9 @@ jobs:
         # checking out the whole frontend submodule.
         run: |
           rev=$(git ls-tree HEAD frontend | awk '{print $3}')
-          mkdir -p frontend/end-to-end-test/local/runtime-config
-          curl -fsSL "https://raw.githubusercontent.com/cBioPortal/cbioportal-frontend/$rev/end-to-end-test/local/runtime-config/portal.properties" \
-            -o frontend/end-to-end-test/local/runtime-config/portal.properties
+          mkdir -p frontend/end-to-end-test-playwright/scripts/localdb
+          curl -fsSL "https://raw.githubusercontent.com/cBioPortal/cbioportal-frontend/$rev/end-to-end-test-playwright/scripts/localdb/portal.properties" \
+            -o frontend/end-to-end-test-playwright/scripts/localdb/portal.properties
       - name: Start API
         # Anonymous, as testuser, with study_hg38 readable: the contract tests
         # read its data.

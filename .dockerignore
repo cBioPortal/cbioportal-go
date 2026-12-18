@@ -27,5 +27,3 @@ test-results/
 frontend/.git
 frontend/dist
 frontend/packages/*/dist
-frontend/end-to-end-test/remote/screenshots
-frontend/end-to-end-test/local/screenshots

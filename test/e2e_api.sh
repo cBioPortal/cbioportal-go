@@ -78,4 +78,4 @@ fi
 FRONTEND_DIR=${FRONTEND_DIR:-} PUBLISHER_API_KEY=SECRETKEY \
   SESSION_STORE_FILE=${SESSION_STORE_FILE:-.sessions.json} PORT=$PORT \
   CBIOPORTAL_DB=${CBIOPORTAL_DB:-cbioportal_e2e} CBIOPORTAL_RAW_DB=${CBIOPORTAL_RAW_DB:-cbioportal_e2e_raw} \
-  exec bin/cbioportal-api --portal-properties=frontend/end-to-end-test/local/runtime-config/portal.properties "${auth[@]}" "$@"
+  exec bin/cbioportal-api --portal-properties=frontend/end-to-end-test-playwright/scripts/localdb/portal.properties "${auth[@]}" "$@"
