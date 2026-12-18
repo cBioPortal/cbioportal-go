@@ -45,6 +45,17 @@ func sortValuesOptions(spec, reason string) func(url.Values) string {
 	}
 }
 
+// clinicalTableSortValues is the expectation of a clinical table page with a
+// sortBy. A sample or patient id is a field of every row of a sample, so it is
+// read once per sample; any other attribute is the "value" of its own row.
+func clinicalTableSortValues(q url.Values) string {
+	spec := "value:clinicalAttributeId=%s"
+	if sortBy := q.Get("sortBy"); sortBy == "sampleId" || sortBy == "patientId" {
+		spec = "%s:once"
+	}
+	return sortValuesOptions(spec, "Java orders by the sort value only; which of the tied samples fill the page is unspecified")(q)
+}
+
 func pathIs(re string) func(string) bool {
 	r := regexp.MustCompile(re)
 	return r.MatchString
@@ -622,7 +633,7 @@ var expectations = []expectation{
 		match: func(m, p string, q url.Values, b string) bool {
 			return isClinicalTable(p) && q.Get("sortBy") != "" && q.Has("pageSize")
 		},
-		optionsFor: sortValuesOptions("value:clinicalAttributeId=%s", "Java orders by the sort value only; which of the tied samples fill the page is unspecified"),
+		optionsFor: clinicalTableSortValues,
 	},
 	{
 		match: func(m, p string, q url.Values, b string) bool {
@@ -822,7 +833,8 @@ var expectations = []expectation{
 		match: func(m, p string, q url.Values, b string) bool {
 			return m == "POST" && isColumnStoreClinicalEnrichments(p)
 		},
-		options: `reltol=pValue:1e-6,score:1e-6 known-if-mixed-level="for a categorical attribute some of the groups' studies store per patient and others per sample, Java's ` +
+		comment: "an attribute defined in several of the request's studies is reported with the study of whichever copy Java's FetchClinicalDataEnrichmentsUseCase keeps last, in the unordered order of clinical_attribute_meta",
+		options: `ignore=studyId reltol=pValue:1e-6,score:1e-6 known-if-mixed-level="for a categorical attribute some of the groups' studies store per patient and others per sample, Java's ` +
 			`ClickhouseClinicalDataMapper joins every value row to all samples of its patient, so a patient's sample values count once for each of ` +
 			`the patient's samples in the group; go counts each sample's value once, as Java's /api/clinical-data-enrichments/fetch does ` +
 			`(Fixed in go; docs/rewrite/java-quirks.md)"`,

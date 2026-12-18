@@ -3,6 +3,7 @@ package main
 import (
 	"errors"
 	"fmt"
+	"strconv"
 	"strings"
 	"testing"
 )
@@ -374,11 +375,22 @@ func TestKnownIfSameSortValues(t *testing.T) {
 		return `"` + key + `":[{"sampleId":"` + sample + `","clinicalAttributeId":"AGE","value":"` + value + `"},` +
 			`{"sampleId":"` + sample + `","clinicalAttributeId":"SEX","value":"F"}]`
 	}
+	prow := func(key, sample, patient string, attrs int) string {
+		rows := make([]string, attrs)
+		for i := range rows {
+			rows[i] = `{"sampleId":"` + sample + `","patientId":"` + patient + `","clinicalAttributeId":"A` + strconv.Itoa(i) + `"}`
+		}
+		return `"` + key + `":[` + strings.Join(rows, ",") + `]`
+	}
 	for _, c := range []struct {
 		name       string
 		opts       requestOptions
 		a, b, want string
 	}{
+		{"once: tied patient's other sample with another number of rows", requestOptions{SortValues: "patientId:once"},
+			table(prow("k1", "s1", "P-1", 3), prow("k2", "s2", "P-2", 2)), table(prow("k1", "s1", "P-1", 3), prow("k3", "s3", "P-2", 5)), known},
+		{"once: another patient", requestOptions{SortValues: "patientId:once"},
+			table(prow("k1", "s1", "P-1", 3), prow("k2", "s2", "P-2", 2)), table(prow("k1", "s1", "P-1", 3), prow("k3", "s3", "P-3", 2)), differs},
 		{"tied samples swapped at the boundary", requestOptions{SortValues: "value:clinicalAttributeId=AGE"},
 			table(row("k1", "s1", "5"), row("k2", "s2", "7")), table(row("k1", "s1", "5"), row("k3", "s3", "7")), known},
 		{"other sort value", requestOptions{SortValues: "value:clinicalAttributeId=AGE"},

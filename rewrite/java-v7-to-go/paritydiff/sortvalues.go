@@ -9,19 +9,24 @@ import (
 // sortValuesSpec names the values a list is sorted by: the objects that hold
 // Key, and, when WhereKey is set, only those whose WhereKey equals WhereValue
 // (a clinical table row holds the sorted attribute in "value" next to its
-// "clinicalAttributeId").
+// "clinicalAttributeId"). When Once is set, a list of objects that all repeat
+// Key, such as the rows of one sample in a clinical table, counts its first
+// Key only.
 type sortValuesSpec struct {
 	Key, WhereKey, WhereValue string
+	Once                      bool
 }
 
-// parseSortValues parses KEY or KEY:WHEREKEY=WHEREVALUE.
+// parseSortValues parses KEY, KEY:once or KEY:WHEREKEY=WHEREVALUE.
 func parseSortValues(s string) (sortValuesSpec, bool) {
 	key, where, hasWhere := strings.Cut(s, ":")
 	if key == "" {
 		return sortValuesSpec{}, false
 	}
 	spec := sortValuesSpec{Key: key}
-	if hasWhere {
+	if hasWhere && where == "once" {
+		spec.Once = true
+	} else if hasWhere {
 		k, v, ok := strings.Cut(where, "=")
 		if !ok || k == "" {
 			return sortValuesSpec{}, false
@@ -60,6 +65,16 @@ func sameSortValues(a, b any, spec sortValuesSpec) bool {
 func collectSortValues(v any, spec sortValuesSpec) (values []string, inMap bool) {
 	switch t := v.(type) {
 	case []any:
+		if spec.Once {
+			for _, x := range t {
+				if m, ok := x.(map[string]any); ok {
+					if val, ok := m[spec.Key]; ok {
+						b, _ := json.Marshal(val)
+						return []string{string(b)}, false
+					}
+				}
+			}
+		}
 		for _, x := range t {
 			vs, m := collectSortValues(x, spec)
 			values = append(values, vs...)

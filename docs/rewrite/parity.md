@@ -34,7 +34,9 @@ list of API requests to two servers and compares the responses.
   longer list. With `known-if-b-subset="..."`, every item Java answers must
   also be in go's longer list. The option `sortvalues=KEY` (or
   `sortvalues=KEY:OTHERKEY=VALUE`, to read only objects whose OTHERKEY has
-  that value) names the field a list is sorted by. With
+  that value, or `sortvalues=KEY:once`, to read `KEY` once from each list
+  of objects that all repeat it, such as the rows of one sample in a clinical
+  table sorted by patient id) names the field a list is sorted by. With
   `known-if-same-sort-values="..."`, a difference is expected only when both
   answers hold the same values of that field, so they differ only in which
   of the items that tie on it fall on a page. With
