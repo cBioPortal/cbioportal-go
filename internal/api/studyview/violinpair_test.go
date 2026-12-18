@@ -1,6 +1,49 @@
 package studyview
 
-import "testing"
+import (
+	"encoding/json"
+	"math"
+	"strings"
+	"testing"
+)
+
+// TestViolinEmptyCategoryJSON pins the row of a category without numbers:
+// Jackson writes the infinite whiskers as the strings "Infinity" and
+// "-Infinity", and the empty lists as [].
+func TestViolinEmptyCategoryJSON(t *testing.T) {
+	row := ClinicalViolinPlotRowData{
+		Category:         "26-30",
+		CurveData:        []float64{},
+		IndividualPoints: []ClinicalViolinPlotIndividualPoint{},
+		BoxData: clampWhiskers(ClinicalViolinPlotBoxData{
+			WhiskerLower: jacksonDouble(math.Inf(1)), WhiskerUpper: jacksonDouble(math.Inf(-1)),
+		}, math.Inf(1), math.Inf(-1)),
+	}
+	b, err := json.Marshal(row)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := `{"category":"26-30","numSamples":0,"curveData":[],"boxData":{"whiskerLower":"Infinity","whiskerUpper":"-Infinity","median":0,"q1":0,"q3":0},"individualPoints":[]}`
+	if string(b) != want {
+		t.Errorf("got %s\nwant %s", b, want)
+	}
+	b, err = json.Marshal(ClinicalViolinPlotData{Rows: []ClinicalViolinPlotRowData{row}, AxisStart: jacksonDouble(math.Inf(1)), AxisEnd: jacksonDouble(math.Inf(-1))})
+	if err != nil || !strings.Contains(string(b), `"axisStart":"Infinity","axisEnd":"-Infinity"`) {
+		t.Errorf("axis: %s, %v", b, err)
+	}
+}
+
+// TestJavaNumber checks the numbers the violin service accepts.
+func TestJavaNumber(t *testing.T) {
+	for s, want := range map[string]bool{
+		"12": true, "1e5": true, "1.": true, ".5": true, "-3.5": true, "017": true, "2d": true, "1.5f": true,
+		"Inf": false, "NaN": false, "Infinity": false, "0x1A": false, "5L": false, "26-30": false, "": false, " 1": false, "1_0": false,
+	} {
+		if _, ok := javaNumber(s); ok != want {
+			t.Errorf("javaNumber(%q) = %v, want %v", s, ok, want)
+		}
+	}
+}
 
 func violinStr(s string) *string { return &s }
 

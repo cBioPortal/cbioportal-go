@@ -2,6 +2,9 @@ package databin
 
 import "slices"
 
+// IsCreatable reports whether NumberUtils.isCreatable accepts str.
+func IsCreatable(str string) bool { return isCreatable(str) }
+
 // isCreatable mirrors org.apache.commons.lang3.math.NumberUtils.isCreatable
 // (commons-lang3 3.17): it accepts decimal, scientific, hexadecimal ("0x1F")
 // and octal ("017") literals and Java type suffixes ("5L", "1.5f", "2d").

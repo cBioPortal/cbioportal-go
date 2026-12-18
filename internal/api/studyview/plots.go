@@ -13,6 +13,7 @@ import (
 
 	"github.com/cbioportal/cbioportal-go/internal/api/core"
 	"github.com/cbioportal/cbioportal-go/internal/api/molecular"
+	"github.com/cbioportal/cbioportal-go/internal/databin"
 )
 
 // ---------- clinical value resolution (shared by density + violin) ----------
@@ -270,11 +271,11 @@ func (s Server) clinicalDataDensityPlotFetch(w http.ResponseWriter, r *http.Requ
 // ---------- 3. clinical data violin plots ----------
 
 type ClinicalViolinPlotBoxData struct {
-	WhiskerLower float64 `json:"whiskerLower"`
-	WhiskerUpper float64 `json:"whiskerUpper"`
-	Median       float64 `json:"median"`
-	Q1           float64 `json:"q1"`
-	Q3           float64 `json:"q3"`
+	WhiskerLower jacksonDouble `json:"whiskerLower"`
+	WhiskerUpper jacksonDouble `json:"whiskerUpper"`
+	Median       jacksonDouble `json:"median"`
+	Q1           jacksonDouble `json:"q1"`
+	Q3           jacksonDouble `json:"q3"`
 }
 
 type ClinicalViolinPlotIndividualPoint struct {
@@ -373,7 +374,7 @@ func (s Server) clinicalDataViolinPlotsFetch(w http.ResponseWriter, r *http.Requ
 	for _, sid := range core.JavaHashMapOrder(sampleIDs) {
 		for _, i := range bySample[sid] {
 			row := pairs[i]
-			v, okV := clinicalNumber(row.SampleA, row.PatientA)
+			v, okV := violinNumber(row.SampleA, row.PatientA)
 			cat, okC := clinicalCategory(row.SampleB, row.PatientB)
 			numeric := true
 			if !okV && okC {
@@ -450,13 +451,13 @@ func (s Server) clinicalDataViolinPlotsFetch(w http.ResponseWriter, r *http.Requ
 				cb.nonOutliers = append(cb.nonOutliers, d)
 			}
 		}
-		cb.box = ClinicalViolinPlotBoxData{Median: median, Q1: q1, Q3: q3}
+		cb.box = ClinicalViolinPlotBoxData{Median: jacksonDouble(median), Q1: jacksonDouble(q1), Q3: jacksonDouble(q3)}
 		if numSuspected > 0 {
-			cb.box.WhiskerLower = suspLower
-			cb.box.WhiskerUpper = suspUpper
+			cb.box.WhiskerLower = jacksonDouble(suspLower)
+			cb.box.WhiskerUpper = jacksonDouble(suspUpper)
 		} else {
-			cb.box.WhiskerLower = mn
-			cb.box.WhiskerUpper = mx
+			cb.box.WhiskerLower = jacksonDouble(mn)
+			cb.box.WhiskerUpper = jacksonDouble(mx)
 		}
 		boxes[cat] = cb
 		axisStart = math.Min(axisStart, mn)
@@ -509,6 +510,37 @@ func (s Server) clinicalDataViolinPlotsFetch(w http.ResponseWriter, r *http.Requ
 	core.WriteJSON(w, result)
 }
 
+// javaNumber reads s as the violin service does: text that
+// NumberUtils.isCreatable accepts and Double.parseDouble reads. Hexadecimal
+// literals and an "L" suffix pass the first test but fail the second (a 500 in
+// Java), so they count as no number here.
+func javaNumber(s string) (float64, bool) {
+	if !databin.IsCreatable(s) {
+		return 0, false
+	}
+	if last := s[len(s)-1]; strings.ContainsRune("dDfF", rune(last)) && !strings.ContainsAny(s, "xX") {
+		s = s[:len(s)-1]
+	}
+	if strings.ContainsAny(s, "xXlL") {
+		return 0, false
+	}
+	f, err := strconv.ParseFloat(s, 64)
+	return f, err == nil
+}
+
+// violinNumber is clinicalNumber with javaNumber's reading of numbers.
+func violinNumber(sampleVal, patientVal *string) (float64, bool) {
+	for _, v := range []*string{sampleVal, patientVal} {
+		if v == nil {
+			continue
+		}
+		if f, ok := javaNumber(*v); ok {
+			return f, true
+		}
+	}
+	return 0, false
+}
+
 // violinNonNumericPair reproduces how ViolinPlotServiceImpl pairs a sample
 // whose numerical attribute has no number at either level. The service
 // receives the sample's own rows followed by its patient's rows, and when the
@@ -534,11 +566,11 @@ func violinNonNumericPair(row scopedAttrRow) (cat string, val float64, numeric, 
 		first, second = b, a
 	}
 	numText, catText := first, second
-	if _, err := strconv.ParseFloat(second, 64); err == nil {
+	if _, ok := javaNumber(second); ok {
 		numText, catText = second, first
 	}
-	val, err := strconv.ParseFloat(numText, 64)
-	return catText, val, err == nil, true
+	val, numeric = javaNumber(numText)
+	return catText, val, numeric, true
 }
 
 // violinCurve is the kernel density of ViolinPlotServiceImpl: at each curve
@@ -651,8 +683,8 @@ func bigDecimalSum(terms []float64) float64 {
 }
 
 func clampWhiskers(b ClinicalViolinPlotBoxData, lo, hi float64) ClinicalViolinPlotBoxData {
-	b.WhiskerLower = math.Max(b.WhiskerLower, lo)
-	b.WhiskerUpper = math.Min(b.WhiskerUpper, hi)
+	b.WhiskerLower = jacksonDouble(math.Max(float64(b.WhiskerLower), lo))
+	b.WhiskerUpper = jacksonDouble(math.Min(float64(b.WhiskerUpper), hi))
 	return b
 }
 
