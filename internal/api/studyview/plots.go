@@ -322,6 +322,7 @@ func (s Server) clinicalDataViolinPlotsFetch(w http.ResponseWriter, r *http.Requ
 	type point struct {
 		studyID, sampleID string
 		val               float64
+		numeric           bool
 	}
 	// As the Java controller does, the plot shows the numerical attribute's
 	// whole distribution (its own filter removed) while each row counts only
@@ -374,13 +375,17 @@ func (s Server) clinicalDataViolinPlotsFetch(w http.ResponseWriter, r *http.Requ
 			row := pairs[i]
 			v, okV := clinicalNumber(row.SampleA, row.PatientA)
 			cat, okC := clinicalCategory(row.SampleB, row.PatientB)
+			numeric := true
+			if !okV && okC {
+				cat, v, numeric, okV = violinNonNumericPair(row)
+			}
 			if !okV || !okC {
 				continue
 			}
 			if _, ok := byCategory[cat]; !ok {
 				categoryOrder = append(categoryOrder, cat)
 			}
-			byCategory[cat] = append(byCategory[cat], point{studyID: row.StudyID, sampleID: row.SampleID, val: scale(v)})
+			byCategory[cat] = append(byCategory[cat], point{studyID: row.StudyID, sampleID: row.SampleID, val: scale(v), numeric: numeric})
 		}
 	}
 	axisStart := math.Inf(1)
@@ -401,12 +406,20 @@ func (s Server) clinicalDataViolinPlotsFetch(w http.ResponseWriter, r *http.Requ
 	categories := core.JavaHashMapOrder(categoryOrder)
 
 	for _, cat := range categories {
-		data := byCategory[cat]
-		values := make([]float64, len(data))
-		for i, d := range data {
-			values[i] = d.val
+		all := byCategory[cat]
+		// The service sizes its value array by all the category's samples and
+		// fills it with the numeric ones only, so the rest stay 0.
+		values := make([]float64, len(all))
+		data := make([]point, 0, len(all))
+		mn, mx := math.Inf(1), math.Inf(-1)
+		for _, d := range all {
+			if !d.numeric {
+				continue
+			}
+			values[len(data)] = d.val
+			data = append(data, d)
+			mn, mx = math.Min(mn, d.val), math.Max(mx, d.val)
 		}
-		mn, mx := minFloat(values), maxFloat(values)
 		q1 := percentile(values, 25)
 		q3 := percentile(values, 75)
 		median := percentile(values, 50)
@@ -494,6 +507,38 @@ func (s Server) clinicalDataViolinPlotsFetch(w http.ResponseWriter, r *http.Requ
 		result.Rows = append(result.Rows, row)
 	}
 	core.WriteJSON(w, result)
+}
+
+// violinNonNumericPair reproduces how ViolinPlotServiceImpl pairs a sample
+// whose numerical attribute has no number at either level. The service
+// receives the sample's own rows followed by its patient's rows, and when the
+// second of the two is not a number it takes the first as the numerical one
+// and the second as the category. When the numerical attribute sits at the
+// patient level and the categorical one at the sample level, the
+// non-numeric text therefore becomes a category of its own, with no
+// numbers in it. The order of two rows of one level is not defined, and a
+// sample with both levels of one attribute has more than two rows and is
+// left out, as in the service.
+func violinNonNumericPair(row scopedAttrRow) (cat string, val float64, numeric, ok bool) {
+	if (row.SampleA != nil && row.PatientA != nil) || (row.SampleB != nil && row.PatientB != nil) {
+		return "", 0, false, false
+	}
+	aSample, bSample := row.SampleA != nil, row.SampleB != nil
+	if aSample == bSample {
+		return "", 0, false, false
+	}
+	a, _ := clinicalCategory(row.SampleA, row.PatientA)
+	b, _ := clinicalCategory(row.SampleB, row.PatientB)
+	first, second := a, b
+	if !aSample {
+		first, second = b, a
+	}
+	numText, catText := first, second
+	if _, err := strconv.ParseFloat(second, 64); err == nil {
+		numText, catText = second, first
+	}
+	val, err := strconv.ParseFloat(numText, 64)
+	return catText, val, err == nil, true
 }
 
 // violinCurve is the kernel density of ViolinPlotServiceImpl: at each curve
